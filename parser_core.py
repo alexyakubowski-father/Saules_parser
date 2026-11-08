@@ -65,7 +65,7 @@ def find_table_end(df: pd.DataFrame, start_row: int) -> int:
                 break
     return end_row
 
-def process_file(file_path: str) -> list[dict]:
+def process_file(file_path: str, client_id: int = None) -> list[dict]:
     """Главная функция обработки файла"""
     products = load_json(PRODUCTS_FILE)
     matches = load_json(MATCHES_FILE)
@@ -84,22 +84,55 @@ def process_file(file_path: str) -> list[dict]:
     if df.empty:
         return [{'error': 'Файл пуст'}]
 
-    # 1. Находим границы таблицы
-    start_row = find_table_start(df)
-    header_row = df.iloc[start_row]
-    original_columns = [col for col in header_row.values if pd.notna(col)]
+    # Получаем шаблон клиента, если указан client_id
+    client_template = None
+    if client_id:
+        from db import get_connection
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute('SELECT col_barcode_idx, col_name_idx, col_qty_idx FROM clients WHERE id = ?', (client_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            client_template = {
+                'barcode': row[0],
+                'name': row[1],
+                'qty': row[2]
+            }
 
-    # 2. Определяем заголовки
-    mapping = detect_headers(original_columns)
+    # Если есть шаблон клиента — используем его, иначе автодетект
+    if client_template:
+        # Используем шаблон клиента (номера столбцов, 1-based)
+        start_row = find_table_start(df)
+        data_df = df.iloc[start_row + 1:].copy()
 
-    if 'product_name' not in mapping or 'quantity' not in mapping:
-        return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}]
+        # Преобразуем 1-based индексы в 0-based для pandas
+        barcode_col_idx = client_template['barcode'] - 1 if client_template['barcode'] else None
+        name_col_idx = client_template['name'] - 1
+        qty_col_idx = client_template['qty'] - 1
 
-    end_row = find_table_end(df, start_row)
+        mapping = {}
+        if barcode_col_idx is not None:
+            mapping['barcode'] = data_df.columns[barcode_col_idx]
+        mapping['product_name'] = data_df.columns[name_col_idx]
+        mapping['quantity'] = data_df.columns[qty_col_idx]
 
-    # 3. Извлекаем только данные таблицы
-    data_df = df.iloc[start_row + 1:end_row + 1].copy()
-    data_df.columns = header_row.values
+        print(f"📋 Использован шаблон клиента: {mapping}")
+    else:
+        # Автодетект заголовков
+        start_row = find_table_start(df)
+        header_row = df.iloc[start_row]
+        original_columns = [col for col in header_row.values if pd.notna(col)]
+        mapping = detect_headers(original_columns)
+
+        if 'product_name' not in mapping or 'quantity' not in mapping:
+            return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}]
+
+        print(f"🔍 Автодетект заголовков: {mapping}")
+
+        end_row = find_table_end(df, start_row)
+        data_df = df.iloc[start_row + 1:end_row + 1].copy()
+        data_df.columns = header_row.values
 
     results = []
     qty_col_name = mapping.get('quantity', '')
@@ -109,33 +142,25 @@ def process_file(file_path: str) -> list[dict]:
         raw_qty = row.get(qty_col_name, '')
         raw_barcode = row.get(mapping.get('barcode'), None)
 
-        # Пропускаем служебные строки
         if not raw_name or str(raw_name).lower() in ['итого:', 'всего', 'итого', 'nan', '']:
             continue
 
-        # 4. Обработка количества
         raw_qty_str = str(raw_qty).strip().lower()
-        # Варианты явных прочерков и пустых значений
         dash_variants = ['—', '-', '–', '−', '―', 'н/д', 'n/a', 'н/у', 'n/d', '']
 
         if raw_qty_str in dash_variants or not raw_qty_str:
             qty = 0
-            skip_fallback = True  # Запрещаем умный поиск, если был явный прочерк
         else:
             qty = normalize_quantity(raw_qty)
-            skip_fallback = False
 
-            # Умный поиск количества (только если не было прочерка и нормализация дала 0)
             if qty == 0:
                 skip_keywords = ['п/п', '№', 'n/', 'id', 'номер', 'n ', 'nп/п', 'n п/п']
                 for col_name, val in row.items():
                     if col_name == qty_col_name:
                         continue
-
                     col_name_lower = str(col_name).lower().strip()
                     if any(skip in col_name_lower for skip in skip_keywords):
                         continue
-
                     try:
                         num = float(str(val).replace(',', '.'))
                         if 0 < num <= 10000:
@@ -144,7 +169,6 @@ def process_file(file_path: str) -> list[dict]:
                     except:
                         pass
 
-        # 5. Идентификация товара
         identification = identify_product(raw_name, raw_barcode, products, matches)
 
         result = {
@@ -158,14 +182,6 @@ def process_file(file_path: str) -> list[dict]:
             'status': 'SUCCESS' if identification['match_method'] in ['barcode', 'name_exact'] else 'NEEDS_REVIEW'
         }
         results.append(result)
-
-        # Отладка: записываем первую строку в лог
-        if index == data_df.index[0]:
-            with open('debug_log.txt', 'w', encoding='utf-8') as f:
-                f.write(f"Файл: {file_path}\n")
-                f.write(f"Распознанные колонки: {mapping}\n")
-                f.write(f"Сырая строка данных: {dict(row)}\n")
-                f.write(f"Извлеченное количество: {qty} (skip_fallback={skip_fallback})\n")
 
     return results
 

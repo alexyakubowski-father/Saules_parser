@@ -32,23 +32,37 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    try: cursor.execute('ALTER TABLE applications ADD COLUMN order_id INTEGER')
+    except: pass
 
-    # Добавляем order_id, если таблица уже существовала (для старых версий)
-    try:
-        cursor.execute('ALTER TABLE applications ADD COLUMN order_id INTEGER')
-    except sqlite3.OperationalError:
-        pass
-
-    # 2. Таблица клиентов (справочник)
+    # 2. Таблица клиентов (справочник + шаблоны по НОМЕРАМ СТОЛБЦОВ)
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS clients (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT UNIQUE NOT NULL,
+            address TEXT,
+            col_barcode_idx INTEGER,
+            col_name_idx INTEGER,
+            col_qty_idx INTEGER,
             is_active INTEGER DEFAULT 1
         )
     ''')
+    # Удаляем старые текстовые колонки, если они были
+    try: cursor.execute('ALTER TABLE clients DROP COLUMN col_barcode')
+    except: pass
+    try: cursor.execute('ALTER TABLE clients DROP COLUMN col_name')
+    except: pass
+    try: cursor.execute('ALTER TABLE clients DROP COLUMN col_qty')
+    except: pass
+    # Добавляем новые числовые колонки
+    try: cursor.execute('ALTER TABLE clients ADD COLUMN col_barcode_idx INTEGER')
+    except: pass
+    try: cursor.execute('ALTER TABLE clients ADD COLUMN col_name_idx INTEGER')
+    except: pass
+    try: cursor.execute('ALTER TABLE clients ADD COLUMN col_qty_idx INTEGER')
+    except: pass
 
-    # 3. Таблица заказов (шапка заявки)
+    # 3. Таблица заказов
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,7 +79,7 @@ def init_db():
     # Заполняем клиентов по умолчанию, если таблица пуста
     cursor.execute("SELECT COUNT(*) FROM clients")
     if cursor.fetchone()[0] == 0:
-        default_clients = ['Эрнесс', 'Долгиновский', 'Другой клиент']
+        default_clients = ['Эрнесс', 'Долгиновский']
         for c in default_clients:
             cursor.execute("INSERT INTO clients (name) VALUES (?)", (c,))
 
@@ -73,15 +87,44 @@ def init_db():
     conn.close()
     print(f"✅ База данных инициализирована: {DB_PATH}")
 
-# === Функции для работы с заказами ===
-
-def get_clients():
+# === Новые функции для клиентов ===
+def create_client(name, address, col_barcode_idx, col_name_idx, col_qty_idx):
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, name FROM clients WHERE is_active = 1 ORDER BY name")
+    try:
+        cursor.execute('''
+            INSERT INTO clients (name, address, col_barcode_idx, col_name_idx, col_qty_idx)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (name, address, col_barcode_idx, col_name_idx, col_qty_idx))
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError:
+        return False
+    finally:
+        conn.close()
+
+def get_all_clients():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM clients WHERE is_active = 1 ORDER BY name")
     rows = cursor.fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+def create_client(name, address, col_barcode_idx, col_name_idx, col_qty_idx):
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute('''
+            INSERT INTO clients (name, address, col_barcode_idx, col_name_idx, col_qty_idx)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (name, address, col_barcode_idx, col_name_idx, col_qty_idx))
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError:
+        return False
+    finally:
+        conn.close()
 
 def create_order(client_id, source_file, ship_date, address, note):
     conn = get_connection()
