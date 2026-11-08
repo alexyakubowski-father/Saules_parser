@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 from header_detector import detect_headers
 from identifier import identify_product, load_json, PRODUCTS_FILE, MATCHES_FILE
-from db import save_results
 
 def normalize_quantity(value) -> int:
     """Превращает '4,000' или '40.00' в целое число 4 или 40"""
