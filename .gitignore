@@ -1,0 +1,31 @@
+# Виртуальное окружение
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Загруженные файлы (временные)
+uploads/
+
+# База данных SQLite (локальные данные)
+data/parser.db
+
+# Отладочные логи
+debug_log.txt
+test_*.xlsx
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Ручной разбор заявок</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f9; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        .btn { padding: 8px 16px; background-color: #28a745; color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        .btn:hover { background-color: #218838; }
+        .btn:disabled { cursor: not-allowed; opacity: 0.7; }
+        input[list] { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        a { text-decoration: none; color: #007bff; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Ручной разбор нераспознанных товаров</h1>
+        <p><a href="/">← Вернуться к загрузке файлов</a></p>
+
+        {% if review_items %}
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 35%;">Сырое название из файла</th>
+                    <th style="width: 10%;">Кол-во</th>
+                    <th style="width: 40%;">Выбрать правильный товар из базы</th>
+                    <th style="width: 15%;">Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in review_items %}
+                <tr id="row-{{ item.id }}">
+                    <td>{{ item.raw_name }}</td>
+                    <td>{{ item.quantity }}</td>
+                    <td>
+                        <input list="products-{{ item.id }}" id="input-{{ item.id }}" placeholder="Начните вводить название или штрих-код...">
+                        <datalist id="products-{{ item.id }}">
+                            {% for p in product_list %}
+                            <option value="{{ p.barcode }} - {{ p.name }}">
+                            {% endfor %}
+                        </datalist>
+                        <input type="hidden" id="barcode-{{ item.id }}">
+                    </td>
+                    <td>
+                        <button id="btn-{{ item.id }}" class="btn" onclick="saveMatch({{ item.id }}, '{{ item.raw_name | replace("'", "\\'") }}')">Сохранить</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p style="text-align: center; font-size: 18px; color: #28a745; margin-top: 40px;">
+            🎉 Отлично! Нераспознанных товаров нет. Парсер справился со всем.
+        </p>
+        {% endif %}
+    </div>
+
+    <script>
+        // При выборе из списка извлекаем штрих-код
+        document.querySelectorAll('input[list]').forEach(input => {
+            input.addEventListener('change', function() {
+                const val = this.value;
+                console.log('Выбрано значение:', val);
+
+                // Извлекаем штрих-код (часть до " - ")
+                const parts = val.split(' - ');
+                const barcode = parts[0].trim();
+
+                console.log('Извлеченный штрих-код:', barcode);
+
+                const rowId = this.id.split('-')[1];
+                const hiddenInput = document.getElementById('barcode-' + rowId);
+                if (hiddenInput) {
+                    hiddenInput.value = barcode;
+                    console.log('Сохранен в hidden input для строки:', rowId);
+                }
+            });
+        });
+
+        async function saveMatch(rowId, rawName) {
+            console.log('=== НАЧАЛО saveMatch ===');
+            console.log('rowId:', rowId);
+            console.log('rawName:', rawName);
+
+            const btn = document.getElementById('btn-' + rowId);
+            const barcodeInput = document.getElementById('barcode-' + rowId);
+            const barcode = barcodeInput.value;
+
+            console.log('barcode из hidden input:', barcode);
+
+            // Проверка
+            if (!barcode || barcode.length < 5) {
+                alert('Пожалуйста, выберите корректный товар из выпадающего списка!');
+                console.log('Ошибка: штрих-код не выбран');
+                return;
+            }
+
+            // Блокировка кнопки
+            btn.disabled = true;
+            btn.innerText = 'Сохранение...';
+            btn.style.backgroundColor = '#6c757d';
+            console.log('Кнопка заблокирована');
+
+            try {
+                console.log('Отправка запроса на /api/learn_match');
+                const response = await fetch('/api/learn_match', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ raw_name: rawName, barcode: barcode })
+                });
+
+                console.log('Получен ответ:', response.status);
+                const result = await response.json();
+                console.log('Результат:', result);
+
+                if (result.success) {
+                    const row = document.getElementById('row-' + rowId);
+                    row.innerHTML = `<td colspan="4" style="background-color: #d4edda; color: #155724; text-align: center; font-weight: bold; padding: 15px;">
+                        ✅ Сохранено: ${result.final_name} <br>
+                        <small style="color: #555; font-weight: normal;">(Штрих-код: ${barcode})</small>
+                    </td>`;
+                    console.log('Строка обновлена');
+                } else {
+                    btn.disabled = false;
+                    btn.innerText = 'Ошибка!';
+                    btn.style.backgroundColor = '#dc3545';
+                    alert('Ошибка сохранения: ' + (result.error || 'Неизвестная ошибка'));
+                    console.log('Ошибка от сервера:', result.error);
+                }
+            } catch (error) {
+                btn.disabled = false;
+                btn.innerText = 'Сбой сети';
+                btn.style.backgroundColor = '#dc3545';
+                console.error('Ошибка сети:', error);
+                alert('Ошибка сети: ' + error.message);
+            }
+
+            console.log('=== КОНЕЦ saveMatch ===');
+        }
+    </script>
+</body>
+</html>

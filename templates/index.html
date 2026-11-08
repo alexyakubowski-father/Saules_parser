@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Парсер заявок Saules</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f9; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        h1 { color: #333; margin-bottom: 20px; }
+
+        /* Стили формы */
+        .order-form { border: 1px solid #ddd; padding: 20px; border-radius: 8px; background: #fafafa; margin-bottom: 30px; }
+        .form-group { margin-bottom: 15px; display: flex; align-items: center; }
+        .form-group label { width: 150px; font-weight: bold; color: #555; }
+        .form-group input, .form-group select { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        .form-group input[type="file"] { border: none; padding: 0; }
+        button[type="submit"] { background-color: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        button[type="submit"]:hover { background-color: #0056b3; }
+
+        /* Стили таблицы */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        .status-SUCCESS { background-color: #d4edda; color: #155724; font-weight: bold; }
+        .status-NEEDS_REVIEW { background-color: #fff3cd; color: #856404; font-weight: bold; }
+        .status-ERROR { background-color: #f8d7da; color: #721c24; font-weight: bold; }
+        a { text-decoration: none; color: #007bff; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Парсер заявок Saules</h1>
+    <p><a href="/review" style="font-size: 16px; color: #d9534f; font-weight: bold;">🔍 Перейти к ручному разбору (NEEDS_REVIEW)</a></p>
+
+    <div class="order-form">
+        <h2 style="margin-top: 0;">Загрузить новую заявку</h2>
+        <form action="/upload" method="post" enctype="multipart/form-data">
+            <div class="form-group">
+                <label>Контрагент:</label>
+                <select name="client_id" required>
+                    <option value="">-- Выберите клиента --</option>
+                    {% for client in clients %}
+                        <option value="{{ client.id }}">{{ client.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Дата отгрузки:</label>
+                <input type="date" name="ship_date" required>
+            </div>
+            <div class="form-group">
+                <label>Адрес:</label>
+                <input type="text" name="address" placeholder="Город, улица, склад...">
+            </div>
+            <div class="form-group">
+                <label>Примечание:</label>
+                <input type="text" name="note" placeholder="Комментарий для склада">
+            </div>
+            <div class="form-group">
+                <label>Файл заявки:</label>
+                <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+            </div>
+            <button type="submit">Обработать и сохранить</button>
+        </form>
+    </div>
+
+    <h2>Последние результаты</h2>
+    {% if results %}
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Клиент</th>
+                <th>Файл</th>
+                <th>Сырое название</th>
+                <th>Итоговое название</th>
+                <th>Кол-во</th>
+                <th>Штрих-код</th>
+                <th>Метод</th>
+                <th>Статус</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in results %}
+            <tr>
+                <td>{{ r.id }}</td>
+                <td>{{ r.client_name or '-' }}</td>
+                <td>{{ r.source_file }}</td>
+                <td>{{ r.raw_name }}</td>
+                <td>{{ r.final_name }}</td>
+                <td>{{ r.quantity }}</td>
+                <td>{{ r.barcode or '-' }}</td>
+                <td>{{ r.match_method }}</td>
+                <td class="status-{{ r.status }}">{{ r.status }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+        <p>База пуста. Загрузите первый файл!</p>
+    {% endif %}
+</div>
+
+</body>
+</html>
