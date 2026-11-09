@@ -8,10 +8,10 @@ from db import (
     save_order_items, get_all_clients,
     create_order, get_connection,
     get_orders_by_status, get_order_counts, get_order_details,
-    change_order_status, update_item_quantity, remove_item,
-    create_client
+    change_order_status, update_item_quantity, delete_item,
+    create_client, delete_order
 )
-from identifier import load_json, learn_match, PRODUCTS_FILE
+from identifier import load_json, PRODUCTS_FILE
 
 app = Flask(__name__)
 
@@ -78,45 +78,95 @@ def upload_file():
 
     return redirect(url_for('index'))
 
-#@app.route('/review')
-#def review_page():
-#    from db import get_review_results
-#    review_items = get_review_results()
-#    products = load_json(PRODUCTS_FILE)
-#    product_list = [{"barcode": bc, "name": data["name"]} for bc, data in products.items()]
-#    return render_template('review.html', review_items=review_items, product_list=product_list)
+@app.route('/orders/<status>')
+def orders_by_status(status):
+    orders = get_orders_by_status(status)
+    clients = get_all_clients()
+    order_counts = get_order_counts()
 
-#@app.route('/api/learn_match', methods=['POST'])
-#def api_learn_match():
-#    try:
-#        data = request.get_json()
-#        if not data:
-#            return jsonify({"success": False, "error": "Неверный формат данных"}), 400
-#
-#        raw_name = data.get('raw_name')
-#        barcode = data.get('barcode')
-#
-#        if not raw_name or not barcode:
-#            return jsonify({"success": False, "error": "Не указаны raw_name или barcode"}), 400
-#
-#        products = load_json(PRODUCTS_FILE)
-#        canonical_name = learn_match(raw_name, barcode, products)
-#
-#        # Обновляем позиции во всех заявках с этим сырым названием
-#        conn = get_connection()
-#        cursor = conn.cursor()
-#        cursor.execute('''
-#            UPDATE order_items
-#            SET barcode = ?, final_name = ?, match_method = 'name_exact'
-#            WHERE raw_name = ? AND match_method != 'barcode'
-#        ''', (barcode, canonical_name, raw_name))
-#        conn.commit()
-#        conn.close()
-#
-#        return jsonify({"success": True, "final_name": canonical_name})
-#    except Exception as e:
-#        print(f"Ошибка в api_learn_match: {e}")
-#        return jsonify({"success": False, "error": str(e)}), 500
+    status_titles = {
+        'draft': 'Черновик',
+        'warehouse': 'Отправлено на склад',
+        'assembly': 'На сборке',
+        'ready': 'Скомплектовано',
+        'shipped': 'Отгружено'
+    }
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    for o in orders:
+        cursor.execute("SELECT COUNT(*) as cnt FROM order_items WHERE order_id = ? AND is_removed = 0", (o['id'],))
+        row = cursor.fetchone()
+        o['items_count'] = row['cnt'] if row else 0
+    conn.close()
+
+    return render_template('orders_list.html',
+                           orders=orders,
+                           status=status,
+                           clients=clients,
+                           order_counts=order_counts,
+                           status_titles=status_titles)
+
+@app.route('/orders/<int:order_id>')
+def order_detail(order_id):
+    order, items = get_order_details(order_id)
+    if not order:
+        return "Заявка не найдена", 404
+
+    clients = get_all_clients()
+    order_counts = get_order_counts()
+
+    has_issues = False
+    for item in items:
+        item['is_problem'] = False
+        if not item.get('barcode') and item.get('match_method') not in ['name_exact', 'barcode']:
+            item['is_problem'] = True
+            has_issues = True
+
+    name_counts = {}
+    for item in items:
+        name = item.get('final_name') or item.get('raw_name')
+        name_counts[name] = name_counts.get(name, 0) + 1
+    for item in items:
+        name = item.get('final_name') or item.get('raw_name')
+        if name_counts[name] > 1:
+            item['is_problem'] = True
+            has_issues = True
+
+    return render_template('order_detail.html',
+                           order=order,
+                           items=items,
+                           clients=clients,
+                           order_counts=order_counts,
+                           has_issues=has_issues)
+
+@app.route('/api/orders/<int:order_id>/status', methods=['POST'])
+def api_change_status(order_id):
+    data = request.get_json()
+    new_status = data.get('status')
+    if new_status:
+        change_order_status(order_id, new_status)
+        return jsonify({"success": True})
+    return jsonify({"success": False}), 400
+
+@app.route('/api/items/<int:item_id>/quantity', methods=['POST'])
+def api_update_quantity(item_id):
+    data = request.get_json()
+    new_qty = data.get('quantity')
+    if new_qty is not None:
+        update_item_quantity(item_id, int(new_qty))
+        return jsonify({"success": True})
+    return jsonify({"success": False}), 400
+
+@app.route('/api/items/<int:item_id>/remove', methods=['POST'])
+def api_remove_item(item_id):
+    delete_item(item_id)
+    return jsonify({"success": True})
+
+@app.route('/api/orders/<int:order_id>/delete', methods=['POST'])
+def api_delete_order(order_id):
+    delete_order(order_id)
+    return jsonify({"success": True})
 
 @app.route('/clients', methods=['GET', 'POST'])
 def manage_clients():
@@ -145,55 +195,6 @@ def manage_clients():
     return render_template('clients.html', clients=clients,
                            success=request.args.get('success'),
                            error=request.args.get('error'))
-
-# === Роуты для работы с заявками (Модуль 2) ===
-
-@app.route('/orders/<status>')
-def orders_by_status(status):
-    orders = get_orders_by_status(status)
-    clients = get_all_clients()
-    order_counts = get_order_counts()
-    return render_template('orders_list.html',
-                           orders=orders,
-                           status=status,
-                           clients=clients,
-                           order_counts=order_counts)
-
-@app.route('/orders/<int:order_id>')
-def order_detail(order_id):
-    order, items = get_order_details(order_id)
-    if not order:
-        return "Заявка не найдена", 404
-    clients = get_all_clients()
-    order_counts = get_order_counts()
-    return render_template('order_detail.html',
-                           order=order,
-                           items=items,
-                           clients=clients,
-                           order_counts=order_counts)
-
-@app.route('/api/orders/<int:order_id>/status', methods=['POST'])
-def api_change_status(order_id):
-    data = request.get_json()
-    new_status = data.get('status')
-    if new_status:
-        change_order_status(order_id, new_status)
-        return jsonify({"success": True})
-    return jsonify({"success": False}), 400
-
-@app.route('/api/items/<int:item_id>/quantity', methods=['POST'])
-def api_update_quantity(item_id):
-    data = request.get_json()
-    new_qty = data.get('quantity')
-    if new_qty is not None:
-        update_item_quantity(item_id, int(new_qty))
-        return jsonify({"success": True})
-    return jsonify({"success": False}), 400
-
-@app.route('/api/items/<int:item_id>/remove', methods=['POST'])
-def api_remove_item(item_id):
-    remove_item(item_id)
-    return jsonify({"success": True})
 
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)

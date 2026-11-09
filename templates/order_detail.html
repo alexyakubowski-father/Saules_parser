@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Заявка №{{ order.number }}</title>
+    <style>
+        :root {
+            --primary: #059669;
+            --primary-hover: #047857;
+            --bg-body: #f9fafb;
+            --bg-card: #ffffff;
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --border: #e5e7eb;
+            --warning: #f59e0b;
+            --warning-bg: #fef3c7;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-body); color: var(--text-main); }
+
+        /* ШАПКА */
+        .topbar {
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 24px;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            height: 64px;
+        }
+        .topbar-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+        .topbar-logo-center { display: flex; align-items: center; justify-content: center; }
+        .topbar-user { display: flex; align-items: center; gap: 16px; font-size: 14px; justify-self: end; }
+        .user-avatar {
+            width: 32px; height: 32px; background: #d1fae5; color: var(--primary);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600;
+        }
+
+        /* LAYOUT */
+        .layout { display: flex; height: calc(100vh - 64px); }
+
+        /* ЛЕВЫЙ САЙДБАР */
+        .sidebar-left {
+            width: 260px; background: var(--bg-card); border-right: 1px solid var(--border);
+            padding: 24px 0; display: flex; flex-direction: column;
+        }
+        .sidebar-header { padding: 0 24px 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+        .sidebar-title { font-weight: 600; font-size: 14px; }
+        .sidebar-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .nav-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 24px; text-decoration: none; color: var(--text-main); font-size: 14px;
+            border-left: 3px solid transparent; transition: all 0.2s;
+        }
+        .nav-item:hover { background: #f3f4f6; }
+        .nav-item.active { background: #ecfdf5; border-left-color: var(--primary); color: var(--primary); font-weight: 500; }
+        .nav-count { background: #f3f4f6; padding: 2px 8px; border-radius: 12px; font-size: 12px; color: var(--text-muted); }
+
+        /* ЦЕНТР */
+        .main-content { flex: 1; padding: 32px 40px; overflow-y: auto; }
+        .page-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+        .page-label::before { content: ''; width: 6px; height: 6px; background: var(--primary); border-radius: 50%; }
+
+        /* ШАПКА ЗАЯВКИ */
+        .order-header {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            margin-bottom: 24px;
+        }
+        .order-info h2 { font-size: 14px; color: var(--text-muted); font-weight: 500; margin-bottom: 12px; }
+        .order-info-row { display: flex; margin-bottom: 8px; font-size: 14px; }
+        .order-info-label { width: 140px; color: var(--text-muted); }
+        .order-info-value { font-weight: 500; }
+        .order-number-block { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; }
+        .order-number-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .order-number { font-size: 36px; font-weight: 700; color: var(--primary); font-family: 'Courier New', monospace; letter-spacing: 1px; }
+
+        /* ПРЕДУПРЕЖДЕНИЕ */
+        .warning-banner {
+            background: var(--warning-bg);
+            border: 1px solid #fcd34d;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            color: #92400e;
+        }
+        .warning-banner::before { content: '⚠️'; font-size: 18px; }
+
+        /* ТАБЛИЦА */
+        .card { background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
+        .items-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .items-table th {
+            text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 600;
+            color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;
+            border-bottom: 2px solid var(--border);
+        }
+        .items-table td { padding: 12px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
+        .items-table tr.problem-row { background: #fef3c7; }
+        .items-table tr.problem-row:hover { background: #fde68a; }
+        .qty-input {
+            width: 70px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+            font-size: 14px; text-align: center;
+        }
+        .qty-input:focus { outline: none; border-color: var(--primary); }
+        .btn-icon {
+            background: none; border: none; cursor: pointer; color: var(--text-muted);
+            font-size: 18px; padding: 4px 8px; border-radius: 4px; transition: all 0.15s;
+        }
+        .btn-icon:hover { color: var(--danger); background: #fee2e2; }
+        .problem-badge {
+            display: inline-block; font-size: 10px; color: #92400e; background: #fde68a;
+            padding: 2px 6px; border-radius: 4px; margin-left: 8px; font-weight: 500;
+        }
+
+        /* КНОПКИ */
+        .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; }
+        .actions-left { display: flex; gap: 12px; }
+        .actions-right { display: flex; gap: 12px; }
+        .btn {
+            padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;
+            cursor: pointer; border: none; transition: all 0.2s; text-decoration: none;
+            display: inline-flex; align-items: center; gap: 8px;
+        }
+        .btn-secondary { background: white; border: 1px solid var(--border); color: var(--text-main); }
+        .btn-secondary:hover { background: #f9fafb; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-danger { background: white; border: 1px solid var(--danger); color: var(--danger); }
+        .btn-danger:hover { background: #fee2e2; }
+
+        /* ПРАВЫЙ САЙДБАР */
+        .sidebar-right {
+            width: 300px; background: var(--bg-card); border-left: 1px solid var(--border);
+            padding: 24px; display: flex; flex-direction: column;
+        }
+        .client-list { flex: 1; overflow-y: auto; margin-top: 16px; }
+        .client-item {
+            display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px;
+            text-decoration: none; color: var(--text-main); margin-bottom: 8px; transition: background 0.2s;
+        }
+        .client-item:hover { background: #f3f4f6; }
+        .client-avatar {
+            width: 36px; height: 36px; background: #f3f4f6; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; color: var(--text-muted);
+        }
+        .client-info { flex: 1; }
+        .client-name { font-size: 13px; font-weight: 500; }
+        .client-contact { font-size: 11px; color: var(--text-muted); }
+        .btn-add {
+            width: 100%; padding: 12px; background: white; border: 1px dashed var(--border);
+            border-radius: 8px; color: var(--primary); font-weight: 500; cursor: pointer; margin-top: 16px;
+            display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
+        }
+        .btn-add:hover { background: #ecfdf5; border-color: var(--primary); }
+    </style>
+</head>
+<body>
+
+    <!-- ШАПКА -->
+    <header class="topbar">
+        <div class="topbar-brand">
+            <div style="font-weight: 600; font-size: 16px; line-height: 1.2;">Менеджер заявок</div>
+            <div style="font-weight: 400; color: var(--text-muted); font-size: 12px; line-height: 1.2;">Рабочее пространство</div>
+        </div>
+        <div class="topbar-logo-center">
+            <img src="/static/logo.png" alt="AROMA'Saules" style="height: 40px;">
+        </div>
+        <div class="topbar-user">
+            <div style="text-align: right;">
+                <div style="font-weight: 500;">Менеджер</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Saules</div>
+            </div>
+            <div class="user-avatar">М</div>
+        </div>
+    </header>
+
+    <div class="layout">
+        <!-- ЛЕВЫЙ САЙДБАР -->
+        <aside class="sidebar-left">
+            <div class="sidebar-header">
+                <div class="sidebar-title">Заявки</div>
+                <div class="sidebar-subtitle">Рабочий список</div>
+            </div>
+            <a href="/" class="nav-item">
+                <span>← Новая заявка</span>
+            </a>
+            <a href="/orders/draft" class="nav-item active">
+                <span>Черновик</span>
+                <span class="nav-count">{{ order_counts.get('draft', 0) }}</span>
+            </a>
+            <a href="/orders/warehouse" class="nav-item">
+                <span>Отправлено на склад</span>
+                <span class="nav-count">{{ order_counts.get('warehouse', 0) }}</span>
+            </a>
+            <a href="/orders/assembly" class="nav-item">
+                <span>На сборке</span>
+                <span class="nav-count">{{ order_counts.get('assembly', 0) }}</span>
+            </a>
+            <a href="/orders/ready" class="nav-item">
+                <span>Скомплектовано</span>
+                <span class="nav-count">{{ order_counts.get('ready', 0) }}</span>
+            </a>
+            <a href="/orders/shipped" class="nav-item">
+                <span>Отгружено</span>
+                <span class="nav-count">{{ order_counts.get('shipped', 0) }}</span>
+            </a>
+        </aside>
+
+        <!-- ЦЕНТР -->
+        <main class="main-content">
+            <div class="page-label">Заявка №{{ order.number }}</div>
+
+            <!-- ШАПКА ЗАЯВКИ -->
+            <div class="order-header">
+                <div class="order-info">
+                    <h2>Данные заявки</h2>
+                    <div class="order-info-row">
+                        <div class="order-info-label">Контрагент:</div>
+                        <div class="order-info-value">{{ order.client_name or '—' }}</div>
+                    </div>
+                    <div class="order-info-row">
+                        <div class="order-info-label">Дата отгрузки:</div>
+                        <div class="order-info-value">{{ order.ship_date or '—' }}</div>
+                    </div>
+                    <div class="order-info-row">
+                        <div class="order-info-label">Адрес:</div>
+                        <div class="order-info-value">{{ order.address or '—' }}</div>
+                    </div>
+                    {% if order.note %}
+                    <div class="order-info-row">
+                        <div class="order-info-label">Примечание:</div>
+                        <div class="order-info-value">{{ order.note }}</div>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="order-number-block">
+                    <div class="order-number-label">Номер заявки</div>
+                    <div class="order-number">{{ order.number }}</div>
+                </div>
+            </div>
+
+            <!-- ПРЕДУПРЕЖДЕНИЕ -->
+            {% if has_issues %}
+            <div class="warning-banner">
+                Есть позиции, требующие ручной настройки
+            </div>
+            {% endif %}
+
+            <!-- ТАБЛИЦА ПОЗИЦИЙ -->
+            <div class="card">
+                <table class="items-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 50px;">№</th>
+                            <th>Наименование</th>
+                            <th style="width: 120px;">Штрих-код</th>
+                            <th style="width: 100px;">Кол-во</th>
+                            <th style="width: 50px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr class="{% if item.is_problem %}problem-row{% endif %}" data-item-id="{{ item.id }}">
+                            <td>{{ loop.index }}</td>
+                            <td>
+                                {{ item.final_name or item.raw_name }}
+                                {% if item.is_problem %}
+                                    <span class="problem-badge">требует проверки</span>
+                                {% endif %}
+                            </td>
+                            <td style="font-family: monospace; font-size: 13px; color: var(--text-muted);">
+                                {{ item.barcode or '—' }}
+                            </td>
+                            <td>
+                                <input type="number" class="qty-input" value="{{ item.final_quantity }}"
+                                       min="0" onchange="updateQty({{ item.id }}, this.value)">
+                            </td>
+                            <td>
+                                <button class="btn-icon" onclick="removeItem({{ item.id }}, this)" title="Удалить позицию">✕</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- КНОПКИ -->
+            <div class="actions">
+                <div class="actions-left">
+                    <button class="btn btn-danger" onclick="deleteOrder()">Удалить заявку</button>
+                </div>
+                <div class="actions-right">
+                    <button class="btn btn-secondary" onclick="saveDraft()">Сохранить</button>
+                    <button class="btn btn-primary" onclick="sendToWarehouse()">Отправить на склад →</button>
+                </div>
+            </div>
+        </main>
+
+        <!-- ПРАВЫЙ САЙДБАР -->
+        <aside class="sidebar-right">
+            <div style="font-size: 16px; font-weight: 600;">Мои клиенты</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">{{ clients|length }} активных клиентов</div>
+            <div class="client-list">
+                {% for c in clients %}
+                <a href="/clients" class="client-item">
+                    <div class="client-avatar">{{ c.name[:2]|upper }}</div>
+                    <div class="client-info">
+                        <div class="client-name">{{ c.name }}</div>
+                        <div class="client-contact">{{ c.address or 'Адрес не указан' }}</div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            <a href="/clients" class="btn-add">+ Добавить клиента</a>
+        </aside>
+    </div>
+
+    <script>
+        async function updateQty(itemId, newQty) {
+            const res = await fetch(`/api/items/${itemId}/quantity`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({quantity: parseInt(newQty)})
+            });
+            if (!res.ok) alert('Ошибка сохранения количества');
+        }
+
+        async function removeItem(itemId, btn) {
+            if (!confirm('Удалить эту позицию из заявки?')) return;
+            const res = await fetch(`/api/items/${itemId}/remove`, {method: 'POST'});
+            if (res.ok) {
+                btn.closest('tr').remove();
+            } else {
+                alert('Ошибка удаления');
+            }
+        }
+
+        async function sendToWarehouse() {
+            if (!confirm('Отправить заявку на склад? После этого её нельзя будет редактировать.')) return;
+            const res = await fetch(`/api/orders/{{ order.id }}/status`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({status: 'warehouse'})
+            });
+            if (res.ok) {
+                alert('Заявка отправлена на склад');
+                window.location.href = '/orders/warehouse';
+            } else {
+                alert('Ошибка');
+            }
+        }
+
+        function saveDraft() {
+            alert('Черновик сохранён');
+        }
+
+        async function deleteOrder() {
+            if (!confirm('Удалить заявку полностью? Это действие нельзя отменить.')) return;
+            const res = await fetch(`/api/orders/{{ order.id }}/delete`, {method: 'POST'});
+            if (res.ok) {
+                window.location.href = '/';
+            } else {
+                alert('Ошибка удаления');
+            }
+        }
+    </script>
+
+</body>
+</html>

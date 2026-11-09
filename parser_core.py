@@ -100,13 +100,13 @@ def process_file(file_path: str, client_id: int = None) -> list[dict]:
             }
 
     # Если есть шаблон клиента — используем его, иначе автодетект
-    if client_template:
+    if client_template and client_template.get('name') and client_template.get('qty'):
         # Используем шаблон клиента (номера столбцов, 1-based)
         start_row = find_table_start(df)
         data_df = df.iloc[start_row + 1:].copy()
 
         # Преобразуем 1-based индексы в 0-based для pandas
-        barcode_col_idx = client_template['barcode'] - 1 if client_template['barcode'] else None
+        barcode_col_idx = client_template['barcode'] - 1 if client_template.get('barcode') else None
         name_col_idx = client_template['name'] - 1
         qty_col_idx = client_template['qty'] - 1
 

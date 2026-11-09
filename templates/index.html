@@ -131,6 +131,13 @@
             display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
         }
         .btn-add:hover { background: #ecfdf5; border-color: var(--primary); }
+
+        /* DROPE ZONE */
+        .dropzone { transition: all 0.2s; }
+        .dropzone.drag-over { border-color: var(--primary); background: #ecfdf5; }
+        .dropzone-content { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+        #dropzone-file .dropzone-content { justify-content: center; }
+        #btn-choose { margin-left: 16px; flex-shrink: 0; }
     </style>
 </head>
 <body>
@@ -230,16 +237,28 @@
                     <div class="form-group">
                         <label class="form-label">Файл к заявке</label>
                         <div class="card-subtitle" style="margin-bottom: 12px;">Спецификация, накладная или другой документ</div>
-                        <div class="dropzone">
-                            <div class="dropzone-left">
-                                <div class="dropzone-icon">↑</div>
-                                <div>
-                                    <div style="font-weight: 500; font-size: 14px;">Загрузите файл или перетащите сюда</div>
-                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">PDF, XLSX, DOC, JPG или PNG - до 20 МБ</div>
+                        <div class="dropzone" id="dropzone">
+                            <div class="dropzone-content" id="dropzone-default">
+                                <div class="dropzone-left">
+                                    <div class="dropzone-icon">↑</div>
+                                    <div>
+                                        <div style="font-weight: 500; font-size: 14px;">Загрузите файл или перетащите сюда</div>
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">PDF, XLSX или DOC</div>
+                                        <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">(данные должны быть представлены в табличном виде)</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="dropzone-content" id="dropzone-file" style="display: none;">
+                                <div style="display: flex; align-items: center; gap: 12px; justify-content: center; width: 100%;">
+                                    <div class="dropzone-icon" style="background: #d1fae5; color: var(--primary);">📄</div>
+                                    <div style="text-align: center;">
+                                        <div id="file-name" style="font-weight: 600; font-size: 15px; color: var(--text-main);"></div>
+                                        <div id="file-size" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;"></div>
+                                    </div>
                                 </div>
                             </div>
                             <input type="file" name="file" accept=".xlsx,.xls,.csv" required style="display: none;" id="file-input">
-                            <button type="button" class="btn-choose" onclick="document.getElementById('file-input').click()">Выбрать файл</button>
+                            <button type="button" class="btn-choose" id="btn-choose" onclick="document.getElementById('file-input').click()">Выбрать файл</button>
                         </div>
                     </div>
 
@@ -271,5 +290,60 @@
         </aside>
     </div>
 
+    <script>
+        const fileInput = document.getElementById('file-input');
+        const dropzone = document.getElementById('dropzone');
+        const defaultView = document.getElementById('dropzone-default');
+        const fileView = document.getElementById('dropzone-file');
+        const fileNameEl = document.getElementById('file-name');
+        const fileSizeEl = document.getElementById('file-size');
+        const btnChoose = document.getElementById('btn-choose');
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' Б';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' КБ';
+            return (bytes / 1048576).toFixed(1) + ' МБ';
+        }
+
+        function showFile(file) {
+            if (!file) return;
+            fileNameEl.textContent = file.name;
+            fileSizeEl.textContent = formatSize(file.size);
+            defaultView.style.display = 'none';
+            fileView.style.display = 'flex';
+            btnChoose.textContent = 'Заменить';
+        }
+
+        // Обработка выбора через кнопку
+        fileInput.addEventListener('change', function() {
+            if (this.files && this.files[0]) {
+                showFile(this.files[0]);
+            }
+        });
+
+        // Обработка drag-and-drop
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropzone.addEventListener(evt, function(e) {
+                e.preventDefault();
+                dropzone.classList.add('drag-over');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropzone.addEventListener(evt, function(e) {
+                e.preventDefault();
+                dropzone.classList.remove('drag-over');
+            });
+        });
+        dropzone.addEventListener('drop', function(e) {
+            const files = e.dataTransfer.files;
+            if (files && files[0]) {
+                // Переносим файл в скрытый input, чтобы форма его отправила
+                const dt = new DataTransfer();
+                dt.items.add(files[0]);
+                fileInput.files = dt.files;
+                showFile(files[0]);
+            }
+        });
+    </script>
 </body>
 </html>

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Заявки — {{ status_titles.get(status, status) }}</title>
+    <style>
+        :root {
+            --primary: #059669;
+            --primary-hover: #047857;
+            --bg-body: #f9fafb;
+            --bg-card: #ffffff;
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --border: #e5e7eb;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-body); color: var(--text-main); }
+
+        /* ШАПКА */
+        .topbar {
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 24px;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            height: 64px;
+        }
+        .topbar-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+        .topbar-logo-center { display: flex; align-items: center; justify-content: center; }
+        .topbar-user { display: flex; align-items: center; gap: 16px; font-size: 14px; justify-self: end; }
+        .user-avatar {
+            width: 32px; height: 32px; background: #d1fae5; color: var(--primary);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600;
+        }
+
+        /* LAYOUT */
+        .layout { display: flex; height: calc(100vh - 64px); }
+
+        /* ЛЕВЫЙ САЙДБАР */
+        .sidebar-left {
+            width: 260px; background: var(--bg-card); border-right: 1px solid var(--border);
+            padding: 24px 0; display: flex; flex-direction: column;
+        }
+        .sidebar-header { padding: 0 24px 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+        .sidebar-title { font-weight: 600; font-size: 14px; }
+        .sidebar-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .nav-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 24px; text-decoration: none; color: var(--text-main); font-size: 14px;
+            border-left: 3px solid transparent; transition: all 0.2s;
+        }
+        .nav-item:hover { background: #f3f4f6; }
+        .nav-item.active { background: #ecfdf5; border-left-color: var(--primary); color: var(--primary); font-weight: 500; }
+        .nav-count { background: #f3f4f6; padding: 2px 8px; border-radius: 12px; font-size: 12px; color: var(--text-muted); }
+        .nav-item.active .nav-count { background: #d1fae5; color: var(--primary); }
+
+        /* ЦЕНТР */
+        .main-content { flex: 1; padding: 32px 40px; overflow-y: auto; }
+        .page-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+        .page-label::before { content: ''; width: 6px; height: 6px; background: var(--primary); border-radius: 50%; }
+        .page-title { font-size: 24px; font-weight: 700; margin-bottom: 24px; }
+
+        /* КАРТОЧКИ ЗАЯВОК */
+        .order-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px 24px;
+            margin-bottom: 12px;
+            text-decoration: none;
+            color: var(--text-main);
+            display: grid;
+            grid-template-columns: 140px 1fr 140px 100px;
+            gap: 20px;
+            align-items: center;
+            transition: all 0.15s;
+        }
+        .order-card:hover {
+            border-color: var(--primary);
+            box-shadow: 0 2px 8px rgba(5, 150, 105, 0.1);
+            transform: translateY(-1px);
+        }
+        .order-number {
+            font-family: 'Courier New', monospace;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+        .order-client { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+        .order-address { font-size: 13px; color: var(--text-muted); }
+        .order-date { font-size: 13px; color: var(--text-muted); text-align: right; }
+        .order-items-count {
+            text-align: right;
+            font-size: 12px;
+            color: var(--text-muted);
+            background: #f3f4f6;
+            padding: 4px 10px;
+            border-radius: 12px;
+            display: inline-block;
+            justify-self: end;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+        }
+        .empty-state-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+        .empty-state-text { font-size: 16px; }
+
+        /* ПРАВЫЙ САЙДБАР */
+        .sidebar-right {
+            width: 300px; background: var(--bg-card); border-left: 1px solid var(--border);
+            padding: 24px; display: flex; flex-direction: column;
+        }
+        .client-list { flex: 1; overflow-y: auto; margin-top: 16px; }
+        .client-item {
+            display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px;
+            text-decoration: none; color: var(--text-main); margin-bottom: 8px; transition: background 0.2s;
+        }
+        .client-item:hover { background: #f3f4f6; }
+        .client-avatar {
+            width: 36px; height: 36px; background: #f3f4f6; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; color: var(--text-muted);
+        }
+        .client-info { flex: 1; }
+        .client-name { font-size: 13px; font-weight: 500; }
+        .client-contact { font-size: 11px; color: var(--text-muted); }
+        .btn-add {
+            width: 100%; padding: 12px; background: white; border: 1px dashed var(--border);
+            border-radius: 8px; color: var(--primary); font-weight: 500; cursor: pointer; margin-top: 16px;
+            display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
+        }
+        .btn-add:hover { background: #ecfdf5; border-color: var(--primary); }
+    </style>
+</head>
+<body>
+
+    <!-- ШАПКА -->
+    <header class="topbar">
+        <div class="topbar-brand">
+            <div style="font-weight: 600; font-size: 16px; line-height: 1.2;">Менеджер заявок</div>
+            <div style="font-weight: 400; color: var(--text-muted); font-size: 12px; line-height: 1.2;">Рабочее пространство</div>
+        </div>
+        <div class="topbar-logo-center">
+            <img src="/static/logo.png" alt="AROMA'Saules" style="height: 40px;">
+        </div>
+        <div class="topbar-user">
+            <div style="text-align: right;">
+                <div style="font-weight: 500;">Менеджер</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Saules</div>
+            </div>
+            <div class="user-avatar">М</div>
+        </div>
+    </header>
+
+    <div class="layout">
+        <!-- ЛЕВЫЙ САЙДБАР -->
+        <aside class="sidebar-left">
+            <div class="sidebar-header">
+                <div class="sidebar-title">Заявки</div>
+                <div class="sidebar-subtitle">Рабочий список</div>
+            </div>
+            <a href="/" class="nav-item">
+                <span>← Новая заявка</span>
+            </a>
+            <a href="/orders/draft" class="nav-item {% if status == 'draft' %}active{% endif %}">
+                <span>Черновик</span>
+                <span class="nav-count">{{ order_counts.get('draft', 0) }}</span>
+            </a>
+            <a href="/orders/warehouse" class="nav-item {% if status == 'warehouse' %}active{% endif %}">
+                <span>Отправлено на склад</span>
+                <span class="nav-count">{{ order_counts.get('warehouse', 0) }}</span>
+            </a>
+            <a href="/orders/assembly" class="nav-item {% if status == 'assembly' %}active{% endif %}">
+                <span>На сборке</span>
+                <span class="nav-count">{{ order_counts.get('assembly', 0) }}</span>
+            </a>
+            <a href="/orders/ready" class="nav-item {% if status == 'ready' %}active{% endif %}">
+                <span>Скомплектовано</span>
+                <span class="nav-count">{{ order_counts.get('ready', 0) }}</span>
+            </a>
+            <a href="/orders/shipped" class="nav-item {% if status == 'shipped' %}active{% endif %}">
+                <span>Отгружено</span>
+                <span class="nav-count">{{ order_counts.get('shipped', 0) }}</span>
+            </a>
+        </aside>
+
+        <!-- ЦЕНТР -->
+        <main class="main-content">
+            <div class="page-label">Список заявок</div>
+            <h1 class="page-title">{{ status_titles.get(status, status) }}</h1>
+
+            {% if orders %}
+                {% for o in orders %}
+                <a href="/orders/{{ o.id }}" class="order-card">
+                    <div class="order-number">{{ o.number }}</div>
+                    <div>
+                        <div class="order-client">{{ o.client_name or 'Клиент не указан' }}</div>
+                        <div class="order-address">{{ o.address or 'Адрес не указан' }}</div>
+                    </div>
+                    <div class="order-date">{{ o.ship_date or '—' }}</div>
+                    <div class="order-items-count">{{ o.items_count or 0 }} поз.</div>
+                </a>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">
+                    <div class="empty-state-icon">📋</div>
+                    <div class="empty-state-text">В этом разделе пока нет заявок</div>
+                </div>
+            {% endif %}
+        </main>
+
+        <!-- ПРАВЫЙ САЙДБАР -->
+        <aside class="sidebar-right">
+            <div style="font-size: 16px; font-weight: 600;">Мои клиенты</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">{{ clients|length }} активных клиентов</div>
+            <div class="client-list">
+                {% for c in clients %}
+                <a href="/clients" class="client-item">
+                    <div class="client-avatar">{{ c.name[:2]|upper }}</div>
+                    <div class="client-info">
+                        <div class="client-name">{{ c.name }}</div>
+                        <div class="client-contact">{{ c.address or 'Адрес не указан' }}</div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            <a href="/clients" class="btn-add">+ Добавить клиента</a>
+        </aside>
+    </div>
+
+</body>
+</html>

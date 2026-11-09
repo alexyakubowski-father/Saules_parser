@@ -85,14 +85,18 @@ def generate_order_number():
     conn.close()
 
     if last:
+        # Парсим последний номер: "261109-0001" -> берём часть после дефиса
         try:
-            next_num = int(last['number']) + 1
-        except ValueError:
-            next_num = 1
+            last_seq = int(last['number'].split('-')[1])
+            next_seq = last_seq + 1
+        except (ValueError, IndexError):
+            next_seq = 1
     else:
-        next_num = 1
+        next_seq = 1
 
-    return f"{next_num:04d}" # Формат 0001, 0002...
+    # Формат: ГГММДД-XXXX (например, 261109-0001)
+    date_prefix = datetime.now().strftime('%y%m%d')
+    return f"{date_prefix}-{next_seq:04d}"
 
 # === Работа с заявками ===
 
@@ -149,7 +153,9 @@ def get_order_details(order_id):
         LEFT JOIN clients c ON o.client_id = c.id
         WHERE o.id = ?
     ''', (order_id,))
-    order = dict(cursor.fetchone()) if cursor.fetchone() else None
+
+    row = cursor.fetchone() # Сохраняем результат в переменную, чтобы не вызывать дважды
+    order = dict(row) if row else None
 
     # Позиции
     cursor.execute('''
@@ -235,6 +241,23 @@ def create_client(name, address, col_barcode_idx, col_name_idx, col_qty_idx):
         return False
     finally:
         conn.close()
+
+def delete_order(order_id):
+    """Физически удаляет заявку и все её позиции"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM order_items WHERE order_id = ?", (order_id,))
+    cursor.execute("DELETE FROM orders WHERE id = ?", (order_id,))
+    conn.commit()
+    conn.close()
+
+def delete_item(item_id):
+    """Физически удаляет позицию из заявки"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM order_items WHERE id = ?", (item_id,))
+    conn.commit()
+    conn.close()
 
 # Инициализируем БД при импорте
 init_db()
