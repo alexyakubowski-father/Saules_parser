@@ -119,7 +119,7 @@ def order_detail(order_id):
     has_issues = False
     for item in items:
         item['is_problem'] = False
-        if not item.get('barcode') and item.get('match_method') not in ['name_exact', 'barcode']:
+        if not item.get('barcode') and item.get('match_method') not in ['name_exact', 'barcode', 'manual']:
             item['is_problem'] = True
             has_issues = True
 
@@ -138,7 +138,43 @@ def order_detail(order_id):
                            items=items,
                            clients=clients,
                            order_counts=order_counts,
-                           has_issues=has_issues)
+                           has_issues=has_issues,
+                           current_status=order['status'])  # ← добавлено
+
+@app.route('/orders/<int:order_id>/export')
+def export_order(order_id):
+    """Экспорт заявки в Excel"""
+    order, items = get_order_details(order_id)
+    if not order:
+        return "Заявка не найдена", 404
+
+    import pandas as pd
+    from io import BytesIO
+
+    data = []
+    for i, item in enumerate(items, 1):
+        data.append({
+            '№': i,
+            'Штрих-код': item.get('barcode', ''),
+            'Наименование': item.get('final_name') or item.get('raw_name', ''),
+            'Количество': item.get('final_quantity', 0)
+        })
+
+    df = pd.DataFrame(data)
+
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        df.to_excel(writer, index=False, sheet_name='Заявка')
+
+    output.seek(0)
+
+    from flask import send_file
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=f"Заявка_{order['number']}.xlsx"
+    )
 
 @app.route('/api/orders/<int:order_id>/status', methods=['POST'])
 def api_change_status(order_id):
@@ -161,6 +197,27 @@ def api_update_quantity(item_id):
 @app.route('/api/items/<int:item_id>/remove', methods=['POST'])
 def api_remove_item(item_id):
     delete_item(item_id)
+    return jsonify({"success": True})
+
+@app.route('/api/items/<int:item_id>/update', methods=['POST'])
+def api_update_item(item_id):
+    data = request.get_json()
+    final_name = data.get('final_name')
+    barcode = data.get('barcode')
+
+    if not final_name:
+        return jsonify({"success": False, "error": "Название обязательно"}), 400
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE order_items
+        SET final_name = ?, barcode = ?, match_method = 'manual'
+        WHERE id = ?
+    ''', (final_name, barcode, item_id))
+    conn.commit()
+    conn.close()
+
     return jsonify({"success": True})
 
 @app.route('/api/orders/<int:order_id>/delete', methods=['POST'])
@@ -195,6 +252,34 @@ def manage_clients():
     return render_template('clients.html', clients=clients,
                            success=request.args.get('success'),
                            error=request.args.get('error'))
+    @app.route('/api/items/<int:item_id>/update', methods=['POST'])
+    def api_update_item(item_id):
+        """Обновление позиции заявки (название, штрих-код)"""
+        data = request.get_json()
+        final_name = data.get('final_name')
+        barcode = data.get('barcode')
+
+        if not final_name:
+            return jsonify({"success": False, "error": "Название обязательно"}), 400
+
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute('''
+            UPDATE order_items
+            SET final_name = ?, barcode = ?, match_method = 'manual'
+            WHERE id = ?
+        ''', (final_name, barcode, item_id))
+        conn.commit()
+        conn.close()
+
+        return jsonify({"success": True})
+
+@app.route('/api/catalog')
+def api_catalog():
+    """Возвращает список товаров из каталога для поиска"""
+    products = load_json(PRODUCTS_FILE)
+    catalog = [{"barcode": bc, "name": data["name"]} for bc, data in products.items()]
+    return jsonify(catalog)
 
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)
