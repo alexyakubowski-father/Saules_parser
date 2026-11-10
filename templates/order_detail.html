@@ -354,15 +354,23 @@
     <div id="edit-modal" class="modal-overlay">
         <div class="modal-content">
             <h3 style="margin-bottom: 20px; font-size: 18px; font-weight: 600;">Редактировать позицию</h3>
+
+            <div id="modal-error" style="color: #dc2626; font-size: 13px; margin-bottom: 15px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px;"></div>
+
             <div style="margin-bottom: 20px;">
                 <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Наименование товара</label>
-                <input type="text" id="modal-name" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;">
+                <input type="text" id="modal-name" readonly style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #f9fafb; color: var(--text-muted);">
+                <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Название подставится автоматически при выборе из списка</div>
             </div>
+
             <div style="margin-bottom: 20px;">
                 <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Поиск в каталоге</label>
-                <input type="text" id="modal-search" list="catalog-list" placeholder="Начните вводить название или штрих-код..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;">
-                <datalist id="catalog-list"></datalist>
+                <input type="text" id="modal-search-input" placeholder="Начните вводить для поиска..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; margin-bottom: 8px;">
+                <select id="modal-search" size="8" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; font-family: monospace;">
+                    <!-- Заполняется через JavaScript -->
+                </select>
             </div>
+
             <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
                 <button onclick="closeModal()" style="padding: 10px 20px; background: white; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 14px;">Отмена</button>
                 <button onclick="saveItem()" style="padding: 10px 20px; background: var(--primary); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;">Сохранить</button>
@@ -372,25 +380,41 @@
 
     <script>
         let catalogProducts = [];
+        let currentBarcode = '';
+
         fetch('/api/catalog')
             .then(res => res.json())
             .then(data => {
                 catalogProducts = data;
-                const datalist = document.getElementById('catalog-list');
-                data.forEach(p => {
-                    const option = document.createElement('option');
-                    option.value = `${p.barcode} - ${p.name}`;
-                    datalist.appendChild(option);
-                });
             });
+
+        function populateCatalogSelect(filter = '') {
+            const select = document.getElementById('modal-search');
+            select.innerHTML = '';
+            const lowerFilter = filter.toLowerCase();
+
+            catalogProducts.forEach(p => {
+                if (p.name.toLowerCase().includes(lowerFilter) || p.barcode.includes(filter)) {
+                    const opt = document.createElement('option');
+                    opt.value = p.barcode;
+                    opt.textContent = `${p.barcode} — ${p.name}`;
+                    if (p.barcode === currentBarcode) opt.selected = true;
+                    select.appendChild(opt);
+                }
+            });
+        }
 
         let currentItemId = null;
 
         function openEditModal(itemId, name, barcode) {
             currentItemId = itemId;
+            currentBarcode = barcode || '';
+            document.getElementById('modal-error').style.display = 'none';
             document.getElementById('modal-name').value = name;
-            document.getElementById('modal-search').value = barcode ? `${barcode} - ${name}` : '';
+            document.getElementById('modal-search-input').value = '';
             document.getElementById('edit-modal').classList.add('active');
+            populateCatalogSelect(''); // Показываем полный список при открытии
+            setTimeout(() => document.getElementById('modal-search-input').focus(), 100);
         }
 
         function closeModal() {
@@ -398,25 +422,47 @@
             currentItemId = null;
         }
 
+        // Фильтрация списка при вводе текста
+        document.getElementById('modal-search-input').addEventListener('input', function() {
+            populateCatalogSelect(this.value);
+        });
+
+        // При выборе из списка подставляем название
         document.getElementById('modal-search').addEventListener('change', function() {
-            const val = this.value;
-            const parts = val.split(' - ');
-            if (parts.length >= 2) {
-                document.getElementById('modal-name').value = parts.slice(1).join(' - ');
+            const selectedBarcode = this.value;
+            const product = catalogProducts.find(p => p.barcode === selectedBarcode);
+            if (product) {
+                document.getElementById('modal-name').value = product.name;
+                document.getElementById('modal-error').style.display = 'none';
             }
         });
 
         async function saveItem() {
             const name = document.getElementById('modal-name').value;
-            const searchVal = document.getElementById('modal-search').value;
-            const barcode = searchVal.split(' - ')[0].trim();
-            if (!name) return;
+            const barcode = document.getElementById('modal-search').value;
+
+            const errDiv = document.getElementById('modal-error');
+            errDiv.style.display = 'none';
+
+            if (!barcode) {
+                errDiv.textContent = 'Выберите товар из списка';
+                errDiv.style.display = 'block';
+                return;
+            }
+
             const res = await fetch(`/api/items/${currentItemId}/update`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({final_name: name, barcode: barcode})
             });
-            if (res.ok) location.reload();
+
+            const data = await res.json();
+            if (res.ok) {
+                location.reload();
+            } else {
+                errDiv.textContent = data.error || 'Ошибка сохранения';
+                errDiv.style.display = 'block';
+            }
         }
 
         document.getElementById('edit-modal').addEventListener('click', function(e) {

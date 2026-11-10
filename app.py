@@ -208,6 +208,27 @@ def api_update_item(item_id):
     if not final_name:
         return jsonify({"success": False, "error": "Название обязательно"}), 400
 
+    # Валидация: проверяем, существует ли товар с таким штрих-кодом в базе
+    products = load_json(PRODUCTS_FILE)
+
+    if barcode:
+        # Если указан штрих-код, он должен быть в базе
+        if barcode not in products:
+            return jsonify({"success": False, "error": f"Товар со штрих-кодом {barcode} не найден в каталоге"}), 400
+        # Используем каноническое название из базы, игнорируя то, что ввёл пользователь
+        final_name = products[barcode]['name']
+    else:
+        # Если штрих-код не указан, ищем по названию
+        found = False
+        for bc, prod in products.items():
+            if prod['name'].lower() == final_name.lower():
+                barcode = bc
+                final_name = prod['name']
+                found = True
+                break
+        if not found:
+            return jsonify({"success": False, "error": "Товар не найден в каталоге. Выберите из списка."}), 400
+
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute('''
