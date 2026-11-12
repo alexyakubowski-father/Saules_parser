@@ -1,28 +1,98 @@
 # parser_core.py
-import pandas as pd
 import re
 from pathlib import Path
+
+import pandas as pd
+
 from header_detector import detect_headers
 from identifier import identify_product, load_json, PRODUCTS_FILE, MATCHES_FILE
 
-def normalize_quantity(value) -> int:
-    """Превращает '4,000' или '40.00' в целое число 4 или 40"""
-    if pd.isna(value):
-        return 0
+MAX_QTY = 10000
 
-    # Защита от дурака: если значение > 10000, это точно не количество (скорее всего штрих-код)
-    try:
-        if float(str(value).replace(',', '.')) > 10000:
-            return 0
-    except:
-        pass
+DASH_VARIANTS = {'—', '-', '–', '−', '―', 'н/д', 'н/у', 'нет', 'n/a', 'n/d', ''}
 
-    s = str(value).replace(',', '.').strip()
-    try:
-        return int(float(s))
-    except (ValueError, TypeError):
-        m = re.search(r'\d+', s)
-        return int(m.group()) if m else 0
+
+def _finish_int(qty: int) -> tuple[int, str | None]:
+    if qty == 0:
+        return 0, 'клиент указал 0'
+    if qty > MAX_QTY:
+        return 0, f'подозрительно большое количество (больше {MAX_QTY})'
+    return qty, None
+
+
+def parse_quantity(value) -> tuple[int, str | None]:
+    """Разбирает количество. Возвращает (число, причина).
+    Правило: целые; пробел — разделитель тысяч; «5.000»/«5,000» → 5;
+    любые другие дроби → 0 с пометкой; ничего не угадываем."""
+    if value is None or pd.isna(value):
+        return 0, 'количество не указано'
+
+    # Числовая ячейка из Excel (в т.ч. 3.0, когда в колонке есть пустые)
+    if pd.api.types.is_number(value):
+        num = float(value)
+        if num < 0:
+            return 0, 'отрицательное количество'
+        if num > MAX_QTY:
+            return 0, f'подозрительно большое количество (больше {MAX_QTY})'
+        if num != int(num):
+            return 0, 'дробное количество — требуется уточнение'
+        return _finish_int(int(num))
+
+    text = str(value).strip()
+    if text.lower() in DASH_VARIANTS:
+        return 0, 'количество не указано'
+
+    # Хвост-единицы: «3 шт» → «3»; неразрывные пробелы → обычные
+    text = re.sub(r'\s*(шт\.?|штук|уп\.?|упак\.?)\s*$', '', text, flags=re.IGNORECASE).strip()
+    text = re.sub(r'[\s\u00a0\u2007\u202f]+', ' ', text)
+    # Пробел как разделитель тысяч: «1 234» → «1234»
+    text = text.replace(' ', '')
+
+    if not text:
+        return 0, 'не удалось распознать количество'
+    if text.startswith('-'):
+        return 0, 'отрицательное количество'
+
+    # Целое без разделителей
+    if re.fullmatch(r'\d+', text):
+        return _finish_int(int(text))
+
+    # «5.000» / «5,000» → 5
+    if re.fullmatch(r'\d+[.,]000', text):
+        return _finish_int(int(text[:-4]))
+
+    # Остальные дроби («1,2», «3,5») — ошибка в заявке
+    if re.fullmatch(r'\d+[.,]\d+', text):
+        return 0, 'дробное количество — требуется уточнение'
+
+    return 0, 'не удалось распознать количество'
+
+
+def _quantity_display(value) -> str:
+    """Сырое количество для левой таблицы без артефактов вроде 3.0 или nan."""
+    if value is None or pd.isna(value):
+        return ''
+    if isinstance(value, float) and float(value).is_integer():
+        return str(int(value))
+    return str(value).strip()
+
+
+def _clean_column_labels(header_row) -> list:
+    """Уникальные непустые метки колонок: защита от дублей и NaN-заголовков."""
+    labels = []
+    seen = {}
+    for i, value in enumerate(header_row.values):
+        label = str(value).strip() if pd.notna(value) else ''
+        if not label or label.lower() == 'nan':
+            label = f'(колонка {i + 1})'
+        if label in seen:
+            seen[label] += 1
+            label = f'{label} [{seen[label]}]'
+        else:
+            seen[label] = 1
+        labels.append(label)
+    return labels
+
 
 def find_table_start(df: pd.DataFrame) -> int:
     """Находит строку с заголовками таблицы по ключевым словам"""
@@ -38,6 +108,7 @@ def find_table_start(df: pd.DataFrame) -> int:
         if matches >= 2:
             return idx
     return 0
+
 
 def find_table_end(df: pd.DataFrame, start_row: int) -> int:
     """Находит конец таблицы по словам 'Итого' или пустым строкам"""
@@ -64,6 +135,7 @@ def find_table_end(df: pd.DataFrame, start_row: int) -> int:
                 break
     return end_row
 
+
 def process_file(file_path: str, client_id: int = None, force_cols: dict = None) -> list[dict]:
     """Главная функция обработки файла"""
     products = load_json(PRODUCTS_FILE)
@@ -71,7 +143,7 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
 
     path = Path(file_path)
     try:
-        if path.suffix.lower() in ['.xlsx', '.xls']:
+        if path.suffix.lower() in ('.xlsx', '.xls'):
             df = pd.read_excel(file_path, header=None)
         elif path.suffix.lower() == '.csv':
             df = pd.read_csv(file_path, header=None)
@@ -83,9 +155,10 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
     if df.empty:
         return [{'error': 'Файл пуст'}]
 
-    # 1. Находим строку с заголовками
+    # 1. Находим строку с заголовками и приводим метки колонок к уникальным
     start_row = find_table_start(df)
     header_row = df.iloc[start_row]
+    column_labels = _clean_column_labels(header_row)
 
     mapping = {}
 
@@ -95,21 +168,24 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
         qty_idx = int(force_cols['qty']) - 1
         barcode_idx = int(force_cols['barcode']) - 1 if force_cols.get('barcode') else None
 
-        mapping['product_name'] = header_row.iloc[name_idx]
-        mapping['quantity'] = header_row.iloc[qty_idx]
+        mapping['product_name'] = column_labels[name_idx]
+        mapping['quantity'] = column_labels[qty_idx]
         if barcode_idx is not None and barcode_idx >= 0:
-            mapping['barcode'] = header_row.iloc[barcode_idx]
+            mapping['barcode'] = column_labels[barcode_idx]
 
         print(f"📋 Использована ручная разметка: {mapping}")
 
-    # 3. Приоритет 2: Шаблон клиента из БД (если ручная разметка не сработала или не передана)
+    # 3. Приоритет 2: Шаблон клиента из БД
     if 'product_name' not in mapping or 'quantity' not in mapping:
         client_template = None
         if client_id:
             from db import get_connection
             conn = get_connection()
             cursor = conn.cursor()
-            cursor.execute('SELECT col_barcode_idx, col_name_idx, col_qty_idx FROM clients WHERE id = ?', (client_id,))
+            cursor.execute(
+                'SELECT col_barcode_idx, col_name_idx, col_qty_idx FROM clients WHERE id = ?',
+                (client_id,)
+            )
             row = cursor.fetchone()
             conn.close()
             if row:
@@ -125,79 +201,56 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
             qty_col_idx = client_template['qty'] - 1
 
             if barcode_col_idx is not None and barcode_col_idx >= 0:
-                mapping['barcode'] = header_row.iloc[barcode_col_idx]
-            mapping['product_name'] = header_row.iloc[name_col_idx]
-            mapping['quantity'] = header_row.iloc[qty_col_idx]
+                mapping['barcode'] = column_labels[barcode_col_idx]
+            mapping['product_name'] = column_labels[name_col_idx]
+            mapping['quantity'] = column_labels[qty_col_idx]
 
             print(f"📋 Использован шаблон клиента из БД: {mapping}")
 
-    # 4. Приоритет 3: Автодетект (если ни один из предыдущих способов не дал результата)
+    # 4. Приоритет 3: Автодетект
     if 'product_name' not in mapping or 'quantity' not in mapping:
-        original_columns = [col for col in header_row.values if pd.notna(col)]
-        mapping = detect_headers(original_columns)
+        mapping = detect_headers(column_labels)
         print(f"🔍 Автодетект заголовков: {mapping}")
 
-    # Финальная проверка: если так и не нашли обязательные колонки
     if 'product_name' not in mapping or 'quantity' not in mapping:
         return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}]
 
-    # Нарезаем данные и присваиваем им имена колонок из найденного mapping
     end_row = find_table_end(df, start_row)
-    data_df = df.iloc[start_row + 1 : end_row + 1].copy()
-    data_df.columns = header_row.values
+    data_df = df.iloc[start_row + 1: end_row + 1].copy()
+    data_df.columns = column_labels
 
     results = []
     qty_col_name = mapping.get('quantity', '')
 
     for index, row in data_df.iterrows():
         raw_name = str(row.get(mapping['product_name'], '')).strip()
-        raw_qty = row.get(qty_col_name, '')
-        raw_barcode = row.get(mapping.get('barcode'), None)
 
-        if not raw_name or str(raw_name).lower() in ['итого:', 'всего', 'итого', 'nan', '']:
+        if not raw_name or raw_name.lower() in ('итого:', 'всего', 'итого', 'nan', ''):
             continue
 
-        raw_qty_str = str(raw_qty).strip().lower()
-        dash_variants = ['—', '-', '–', '−', '―', 'н/д', 'n/a', 'н/у', 'n/d', '']
+        raw_qty = row.get(qty_col_name)
+        qty, qty_note = parse_quantity(raw_qty)
 
-        if raw_qty_str in dash_variants or not raw_qty_str:
-            qty = 0
-        else:
-            qty = normalize_quantity(raw_qty)
-
-            # Если количество всё ещё 0, пытаемся найти его в других колонках этой строки
-            if qty == 0:
-                skip_keywords = ['п/п', '№', 'n/', 'id', 'номер', 'n ', 'nп/п', 'n п/п']
-                for col_name, val in row.items():
-                    if col_name == qty_col_name:
-                        continue
-                    col_name_lower = str(col_name).lower().strip()
-                    if any(skip in col_name_lower for skip in skip_keywords):
-                        continue
-                    try:
-                        num = float(str(val).replace(',', '.'))
-                        if 0 < num <= 10000:
-                            qty = int(num)
-                            break
-                    except:
-                        pass
+        barcode_label = mapping.get('barcode')
+        raw_barcode = row.get(barcode_label) if barcode_label else None
 
         identification = identify_product(raw_name, raw_barcode, products, matches)
 
-        result = {
-            'row_number': index + 2,
+        results.append({
+            'row_number': index + 1,
             'raw_name': raw_name,
-            'raw_quantity': str(raw_qty).strip() if raw_qty is not None else '',
+            'raw_quantity': _quantity_display(raw_qty),
             'quantity': qty,
+            'qty_note': qty_note,
             'barcode': identification['barcode'],
             'final_name': identification['product_name'],
             'match_method': identification['match_method'],
             'confidence': identification['confidence'],
-            'status': 'SUCCESS' if identification['match_method'] in ['barcode', 'name_exact'] else 'NEEDS_REVIEW'
-        }
-        results.append(result)
+            'raw_barcode': identification['raw_barcode'],
+        })
 
     return results
+
 
 if __name__ == '__main__':
     print("Парсер готов к работе через веб-интерфейс.")
