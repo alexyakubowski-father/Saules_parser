@@ -1,114 +1,211 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Разметка столбцов — {{ filename }}</title>
-    <style>
-        :root { --primary: #059669; --bg-body: #f9fafb; --bg-card: #ffffff; --text-main: #111827; --text-muted: #6b7280; --border: #e5e7eb; }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-body); color: var(--text-main); padding: 40px 20px; }
-        .container { max-width: 1000px; margin: 0 auto; }
-        .card { background: var(--bg-card); border-radius: 12px; padding: 32px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
-        h2 { font-size: 20px; margin-bottom: 8px; }
-        .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
-
-        table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-        th { text-align: left; padding: 12px; border-bottom: 2px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-muted); }
-        td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; font-family: monospace; }
-
-        .mapping-row { background: #f9fafb; }
-        .mapping-row td { padding: 16px 12px; vertical-align: top; }
-        .radio-group { display: flex; flex-direction: column; gap: 6px; }
-        .radio-label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-        .radio-label input { accent-color: var(--primary); }
-        .radio-label .hint { font-size: 11px; color: var(--text-muted); }
-
-        .actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 24px; border-top: 1px solid var(--border); }
-        .btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; text-decoration: none; }
-        .btn-secondary { background: white; border: 1px solid var(--border); color: var(--text-main); }
-        .btn-primary { background: var(--primary); color: white; }
-        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-        #error-msg { color: #ef4444; font-size: 14px; margin-bottom: 16px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Разметка столбцов — {{ filename }}</title>
+<style>
+:root { --primary:#059669; --primary-hover:#047857; --bg-body:#f9fafb; --bg-card:#fff;
+        --text-main:#111827; --text-muted:#6b7280; --border:#e5e7eb; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg-body); color:var(--text-main); padding:32px 20px; }
+.container { max-width:1200px; margin:0 auto; }
+.card { background:var(--bg-card); border-radius:12px; padding:28px 32px; box-shadow:0 4px 12px rgba(0,0,0,.05); }
+h2 { font-size:20px; margin-bottom:6px; }
+.subtitle { color:var(--text-muted); font-size:14px; margin-bottom:20px; }
+.hint-badge { display:inline-block; font-size:12px; color:var(--primary); background:#d1fae5;
+              padding:2px 10px; border-radius:10px; margin-left:8px; }
+.server-error, #error-msg { color:#991b1b; font-size:14px; margin-bottom:16px; background:#fee2e2;
+                            border:1px solid #fecaca; padding:10px 12px; border-radius:8px; }
+#error-msg { display:none; }
+.controls { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; padding:18px;
+            background:#f9fafb; border:1px solid var(--border); border-radius:10px; margin-bottom:20px; }
+.control label { display:block; font-size:11px; font-weight:600; margin-bottom:6px;
+                 color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px; }
+.control select { width:100%; padding:9px 10px; border:1px solid var(--border);
+                  border-radius:8px; font-size:13px; background:#fff; }
+.req { color:#ef4444; }
+.table-wrap { overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { border-bottom:1px solid var(--border); padding:8px 10px; text-align:left;
+         vertical-align:top; white-space:nowrap; }
+thead th { background:#f3f4f6; }
+.col-letter { font-weight:700; font-size:12px; color:var(--text-muted); }
+.col-label { font-size:12px; font-weight:600; max-width:220px; overflow:hidden; text-overflow:ellipsis; }
+.rownum { color:var(--text-muted); font-size:12px; text-align:right; background:#fafbfc; font-family:monospace; }
+tbody tr.header-row td { background:#ecfdf5; font-weight:600; }
+td.cell { font-family:'Courier New',monospace; max-width:300px; overflow:hidden; text-overflow:ellipsis; }
+.col-name { background:#ecfdf5 !important; box-shadow:inset 3px 0 0 var(--primary); }
+.col-qty { background:#eff6ff !important; box-shadow:inset 3px 0 0 #3b82f6; }
+.col-barcode { background:#f5f3ff !important; box-shadow:inset 3px 0 0 #8b5cf6; }
+.legend { display:flex; gap:18px; font-size:12px; color:var(--text-muted); margin-top:12px; }
+.legend span::before { content:''; display:inline-block; width:10px; height:10px;
+                       border-radius:3px; margin-right:6px; vertical-align:middle; }
+.legend .l-name::before { background:var(--primary); }
+.legend .l-qty::before { background:#3b82f6; }
+.legend .l-barcode::before { background:#8b5cf6; }
+.rows-note { font-size:12px; color:var(--text-muted); margin-top:8px; }
+.actions { display:flex; justify-content:space-between; gap:12px;
+           padding-top:20px; margin-top:20px; border-top:1px solid var(--border); }
+.actions-right { display:flex; gap:12px; }
+.btn { padding:10px 20px; border-radius:8px; font-size:14px; font-weight:500; cursor:pointer;
+       border:none; text-decoration:none; display:inline-flex; align-items:center; gap:8px; }
+.btn-secondary { background:#fff; border:1px solid var(--border); color:var(--text-main); }
+.btn-secondary:hover { background:#f9fafb; }
+.btn-primary { background:var(--primary); color:#fff; }
+.btn-primary:hover { background:var(--primary-hover); }
+</style>
 </head>
 <body>
-    <div class="container">
-        <div class="card">
-            <h2>Разметка столбцов</h2>
-            <div class="subtitle">Файл: <strong>{{ filename }}</strong>. Отметьте, какой столбец за что отвечает.</div>
-            <div id="error-msg"></div>
+<div class="container">
+<div class="card">
+  <h2>Разметка столбцов</h2>
+  <div class="subtitle">
+    Файл: <strong>{{ filename }}</strong>
+    {% if suggestion_source %}<span class="hint-badge">Предвыбор: {{ suggestion_source }}</span>{% endif %}
+  </div>
 
-            <form id="map-form" action="/process_mapped" method="POST">
-                <table>
-                    <thead>
-                        <tr>
-                            {% for col in columns %}
-                            <th>{{ col }}</th>
-                            {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr class="mapping-row">
-                            {% for i in range(columns|length) %}
-                            <td>
-                                <div class="radio-group">
-                                    <label class="radio-label">
-                                        <input type="radio" name="name_idx" value="{{ i+1 }}" required>
-                                        <span>Наименование <span style="color: #ef4444;">*</span></span>
-                                    </label>
-                                    <label class="radio-label">
-                                        <input type="radio" name="qty_idx" value="{{ i+1 }}" required>
-                                        <span>Количество <span style="color: #ef4444;">*</span></span>
-                                    </label>
-                                    <label class="radio-label">
-                                        <input type="radio" name="barcode_idx" value="{{ i+1 }}">
-                                        <span>Штрих-код</span>
-                                    </label>
-                                    <label class="radio-label">
-                                        <input type="radio" name="ignore_{{ i }}" value="1">
-                                        <span class="hint">Не использовать</span>
-                                    </label>
-                                </div>
-                            </td>
-                            {% endfor %}
-                        </tr>
-                    </tbody>
-                </table>
+  {% if error %}<div class="server-error">{{ error }}</div>{% endif %}
+  <div id="error-msg"></div>
 
-                <div class="actions">
-                    <a href="/" class="btn btn-secondary">Отмена</a>
-                    <button type="submit" class="btn btn-primary" id="submit-btn">Обработать заявку →</button>
-                </div>
-            </form>
-        </div>
+  <form id="map-form" action="/process_mapped" method="POST">
+    <div class="controls">
+      <div class="control">
+        <label>Строка заголовков</label>
+        <select name="header_row" id="sel-header">
+          {% for opt in preview.header_options %}
+          <option value="{{ opt.idx }}" {% if opt.idx == selected.header_row %}selected{% endif %}>
+            Строка {{ opt.excel_row }} — {{ opt.hint }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="control">
+        <label>Наименование <span class="req">*</span></label>
+        <select name="name_idx" id="sel-name" required>
+          <option value="">— выберите —</option>
+          {% for c in preview.columns %}
+          <option value="{{ c.idx }}" {% if c.idx == selected.name %}selected{% endif %}>{{ c.letter }} — {{ c.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="control">
+        <label>Количество <span class="req">*</span></label>
+        <select name="qty_idx" id="sel-qty" required>
+          <option value="">— выберите —</option>
+          {% for c in preview.columns %}
+          <option value="{{ c.idx }}" {% if c.idx == selected.qty %}selected{% endif %}>{{ c.letter }} — {{ c.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="control">
+        <label>Штрих-код</label>
+        <select name="barcode_idx" id="sel-barcode">
+          <option value="">— не использовать —</option>
+          {% for c in preview.columns %}
+          <option value="{{ c.idx }}" {% if c.idx == selected.barcode %}selected{% endif %}>{{ c.letter }} — {{ c.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
     </div>
 
-    <script>
-        // Проверяем, что выбраны обязательные поля
-        const form = document.getElementById('map-form');
-        const submitBtn = document.getElementById('submit-btn');
-        const errorMsg = document.getElementById('error-msg');
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="rownum">№</th>
+            {% for c in preview.columns %}
+            <th data-col="{{ c.idx }}">
+              <div class="col-letter">{{ c.letter }}</div>
+              <div class="col-label" title="{{ c.label }}">{{ c.label }}</div>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in preview.rows %}
+          <tr class="{% if row.is_header %}header-row{% endif %}">
+            <td class="rownum">{{ row.excel_row }}</td>
+            {% for cell in row.cells %}
+            <td class="cell" data-col="{{ loop.index }}" title="{{ cell }}">{{ cell }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
 
-        form.addEventListener('submit', function(e) {
-            const nameSelected = document.querySelector('input[name="name_idx"]:checked');
-            const qtySelected = document.querySelector('input[name="qty_idx"]:checked');
+    <div class="legend">
+      <span class="l-name">Наименование</span>
+      <span class="l-qty">Количество</span>
+      <span class="l-barcode">Штрих-код</span>
+    </div>
+    {% if preview.rows %}
+    <div class="rows-note">
+      Показаны строки {{ preview.rows[0].excel_row }}–{{ preview.rows[-1].excel_row }}
+      из {{ preview.total_rows }}. Зелёная строка — выбранная шапка таблицы.
+    </div>
+    {% endif %}
 
-            if (!nameSelected || !qtySelected) {
-                e.preventDefault();
-                errorMsg.textContent = 'Обязательно выберите столбцы для "Наименование" и "Количество"';
-                errorMsg.style.display = 'block';
-                return false;
-            }
+    <div class="actions">
+      <a href="/" class="btn btn-secondary">Отмена</a>
+      <div class="actions-right">
+        <button type="submit" formaction="/map_columns" formnovalidate
+                name="refresh" value="1" class="btn btn-secondary">↻ Обновить превью</button>
+        <button type="submit" class="btn btn-primary" id="submit-btn">Обработать заявку →</button>
+      </div>
+    </div>
+  </form>
+</div>
+</div>
 
-            // Проверяем, что не выбрали один и тот же столбец для разных полей
-            if (nameSelected.value === qtySelected.value) {
-                e.preventDefault();
-                errorMsg.textContent = 'Нельзя выбрать один и тот же столбец для разных полей';
-                errorMsg.style.display = 'block';
-                return false;
-            }
-        });
-    </script>
+<script>
+const form = document.getElementById('map-form');
+const errorMsg = document.getElementById('error-msg');
+const selects = {
+  name: document.getElementById('sel-name'),
+  qty: document.getElementById('sel-qty'),
+  barcode: document.getElementById('sel-barcode')
+};
+
+function paint() {
+  document.querySelectorAll('[data-col]').forEach(el =>
+    el.classList.remove('col-name', 'col-qty', 'col-barcode'));
+  const cls = { name: 'col-name', qty: 'col-qty', barcode: 'col-barcode' };
+  Object.keys(selects).forEach(key => {
+    const value = selects[key].value;
+    if (!value) return;
+    document.querySelectorAll('[data-col="' + value + '"]')
+      .forEach(el => el.classList.add(cls[key]));
+  });
+}
+
+Object.values(selects).forEach(sel => sel.addEventListener('change', () => {
+  errorMsg.style.display = 'none';
+  paint();
+}));
+paint();
+
+form.addEventListener('submit', function (e) {
+  if (e.submitter && e.submitter.name === 'refresh') return;
+
+  const n = selects.name.value;
+  const q = selects.qty.value;
+  const b = selects.barcode.value;
+  let message = '';
+
+  if (!n || !q) message = 'Выберите столбцы «Наименование» и «Количество».';
+  else if (n === q) message = 'Наименование и количество не могут быть одним столбцом.';
+  else if (b && (b === n || b === q)) message = 'Штрих-код не может совпадать с наименованием или количеством.';
+
+  if (message) {
+    e.preventDefault();
+    errorMsg.textContent = message;
+    errorMsg.style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+});
+</script>
 </body>
 </html>

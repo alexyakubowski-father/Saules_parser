@@ -136,7 +136,8 @@ def find_table_end(df: pd.DataFrame, start_row: int) -> int:
     return end_row
 
 
-def process_file(file_path: str, client_id: int = None, force_cols: dict = None) -> list[dict]:
+def process_file(file_path: str, client_id: int = None, force_cols: dict = None,
+                 header_row: int = None) -> list[dict]:
     """Главная функция обработки файла"""
     products = load_json(PRODUCTS_FILE)
     matches = load_json(MATCHES_FILE)
@@ -155,10 +156,20 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
     if df.empty:
         return [{'error': 'Файл пуст'}]
 
-    # 1. Находим строку с заголовками и приводим метки колонок к уникальным
-    start_row = find_table_start(df)
-    header_row = df.iloc[start_row]
-    column_labels = _clean_column_labels(header_row)
+    # 1. Строка заголовков: явный выбор пользователя или автоопределение
+    if header_row is None:
+        start_row = find_table_start(df)
+    else:
+        start_row = max(0, min(int(header_row), len(df) - 1))
+
+    if start_row >= len(df) - 1:
+        return [{'error': 'После строки заголовков не осталось строк с данными'}]
+
+    column_labels = _clean_column_labels(df.iloc[start_row])
+    n_cols = len(column_labels)
+
+    def _in_range(idx):
+        return idx is not None and 0 <= idx < n_cols
 
     mapping = {}
 
@@ -168,9 +179,14 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
         qty_idx = int(force_cols['qty']) - 1
         barcode_idx = int(force_cols['barcode']) - 1 if force_cols.get('barcode') else None
 
+        if not _in_range(name_idx) or not _in_range(qty_idx):
+            return [{'error': 'Выбранный столбец выходит за границы файла'}]
+        if barcode_idx is not None and not _in_range(barcode_idx):
+            return [{'error': 'Столбец штрих-кода выходит за границы файла'}]
+
         mapping['product_name'] = column_labels[name_idx]
         mapping['quantity'] = column_labels[qty_idx]
-        if barcode_idx is not None and barcode_idx >= 0:
+        if barcode_idx is not None:
             mapping['barcode'] = column_labels[barcode_idx]
 
         print(f"📋 Использована ручная разметка: {mapping}")
@@ -200,12 +216,12 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None)
             name_col_idx = client_template['name'] - 1
             qty_col_idx = client_template['qty'] - 1
 
-            if barcode_col_idx is not None and barcode_col_idx >= 0:
-                mapping['barcode'] = column_labels[barcode_col_idx]
-            mapping['product_name'] = column_labels[name_col_idx]
-            mapping['quantity'] = column_labels[qty_col_idx]
-
-            print(f"📋 Использован шаблон клиента из БД: {mapping}")
+            if _in_range(name_col_idx) and _in_range(qty_col_idx):
+                if _in_range(barcode_col_idx):
+                    mapping['barcode'] = column_labels[barcode_col_idx]
+                mapping['product_name'] = column_labels[name_col_idx]
+                mapping['quantity'] = column_labels[qty_col_idx]
+                print(f"📋 Использован шаблон клиента из БД: {mapping}")
 
     # 4. Приоритет 3: Автодетект
     if 'product_name' not in mapping or 'quantity' not in mapping:

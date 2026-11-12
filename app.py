@@ -1,5 +1,4 @@
 # app.py
-import os
 import shutil
 import uuid
 from pathlib import Path
@@ -7,6 +6,7 @@ from pathlib import Path
 from flask import Flask, render_template, request, redirect, url_for, jsonify, session
 
 from parser_core import process_file
+from file_preview import build_preview, PreviewError
 from paths import TMP_DIR, ARCHIVE_DIR, ensure_dirs
 from db import (
     init_db, attach_order_file,
@@ -39,6 +39,37 @@ def _client_id_or_none(value):
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _int_or_none(value):
+    if value in (None, ''):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _render_mapping(pending, header_row=None, selected=None, error=None):
+    """Единая точка отрисовки страницы разметки."""
+    preview = build_preview(
+        pending['filepath'],
+        client_id=_client_id_or_none(pending.get('client_id')),
+        header_row=header_row
+    )
+    if selected is None:
+        selected = dict(preview['suggested'])
+    selected = dict(selected)
+    selected['header_row'] = preview['header_row']
+
+    session['pending_order'] = {**pending, 'header_row': preview['header_row']}
+
+    return render_template('map_columns.html',
+                           filename=pending['filename'],
+                           preview=preview,
+                           selected=selected,
+                           error=error,
+                           suggestion_source=preview['suggestion_source'])
 
 
 def excel_col_to_number(col_str: str):
@@ -90,34 +121,58 @@ def upload_file():
         tmp_path = TMP_DIR / f"{uuid.uuid4().hex}{ext}"
         file.save(tmp_path)
 
-        import pandas as pd
+        pending = {
+            'client_id': client_id,
+            'ship_date': ship_date,
+            'address': address,
+            'note': note,
+            'filename': original_name,
+            'filepath': str(tmp_path)
+        }
+
         try:
-            if ext == '.csv':
-                df = pd.read_csv(tmp_path, nrows=5)
-            else:
-                df = pd.read_excel(tmp_path, nrows=5)
-
-            columns = [str(col).strip() for col in df.columns]
-
-            session['pending_order'] = {
-                'client_id': client_id,
-                'ship_date': ship_date,
-                'address': address,
-                'note': note,
-                'filename': original_name,
-                'filepath': str(tmp_path)
-            }
-
-            return render_template('map_columns.html',
-                                   columns=columns,
-                                   filename=original_name)
-
-        except Exception as e:
+            return _render_mapping(pending)
+        except PreviewError as e:
             print(f"Ошибка чтения файла для разметки: {e}")
-            Path(tmp_path).unlink(missing_ok=True)
-            return "Ошибка чтения файла. Убедитесь, что это корректный Excel или CSV.", 400
+            tmp_path.unlink(missing_ok=True)
+            return f"Ошибка чтения файла: {e}", 400
 
     return redirect(url_for('index'))
+
+
+@app.route('/map_columns', methods=['GET', 'POST'])
+def map_columns():
+    """Перерисовка разметки: смена строки заголовков без создания заявки."""
+    pending = session.get('pending_order')
+    if not pending:
+        return redirect(url_for('index'))
+
+    if not Path(pending['filepath']).exists():
+        session.pop('pending_order', None)
+        return redirect(url_for('index'))
+
+    header_row = _int_or_none(request.values.get('header_row'))
+
+    try:
+        preview = build_preview(
+            pending['filepath'],
+            client_id=_client_id_or_none(pending.get('client_id')),
+            header_row=header_row
+        )
+    except PreviewError as e:
+        return f"Ошибка чтения файла: {e}", 400
+
+    if request.method == 'POST':
+        selected = {}
+        for key, field in (('name', 'name_idx'), ('qty', 'qty_idx'), ('barcode', 'barcode_idx')):
+            if field in request.form:
+                selected[key] = _int_or_none(request.form.get(field))
+            else:
+                selected[key] = preview['suggested'].get(key)
+    else:
+        selected = dict(preview['suggested'])
+
+    return _render_mapping(pending, header_row=preview['header_row'], selected=selected)
 
 
 @app.route('/process_mapped', methods=['POST'])
@@ -126,12 +181,47 @@ def process_mapped():
     if not pending:
         return redirect(url_for('index'))
 
-    name_idx = request.form.get('name_idx')
-    qty_idx = request.form.get('qty_idx')
-    barcode_idx = request.form.get('barcode_idx')
+    name_idx = _int_or_none(request.form.get('name_idx'))
+    qty_idx = _int_or_none(request.form.get('qty_idx'))
+    barcode_idx = _int_or_none(request.form.get('barcode_idx'))
+    header_row = _int_or_none(request.form.get('header_row'))
+    if header_row is None:
+        header_row = pending.get('header_row')
+
+    selected = {'name': name_idx, 'qty': qty_idx, 'barcode': barcode_idx}
+
+    def fail(message):
+        try:
+            return _render_mapping(pending, header_row=header_row,
+                                   selected=selected, error=message)
+        except PreviewError as e:
+            return f"Ошибка чтения файла: {e}", 400
 
     if not name_idx or not qty_idx:
-        return "Не выбраны обязательные столбцы", 400
+        return fail('Выберите столбцы «Наименование» и «Количество».')
+    if name_idx == qty_idx:
+        return fail('Наименование и количество не могут быть одним столбцом.')
+    if barcode_idx and barcode_idx in (name_idx, qty_idx):
+        return fail('Штрих-код не может совпадать с наименованием или количеством.')
+
+    tmp_path = Path(pending['filepath'])
+    if not tmp_path.exists():
+        session.pop('pending_order', None)
+        return redirect(url_for('index'))
+
+    results = process_file(
+        str(tmp_path),
+        client_id=_client_id_or_none(pending['client_id']),
+        force_cols={'name': name_idx, 'qty': qty_idx, 'barcode': barcode_idx},
+        header_row=header_row
+    )
+
+    # Заявка создаётся только после успешного разбора — номер не расходуется зря
+    if not results:
+        return fail('В файле не найдено ни одной строки с товаром. '
+                    'Проверьте строку заголовков и разметку столбцов.')
+    if 'error' in results[0]:
+        return fail(results[0]['error'])
 
     order_id, order_number = create_order(
         pending['client_id'],
@@ -140,30 +230,14 @@ def process_mapped():
         pending['address'],
         pending['note']
     )
+    save_order_items(order_id, results)
 
-    results = process_file(
-        pending['filepath'],
-        client_id=_client_id_or_none(pending['client_id']),
-        force_cols={
-            'name': int(name_idx),
-            'qty': int(qty_idx),
-            'barcode': int(barcode_idx) if barcode_idx else None
-        }
-    )
-
-    if results and 'error' not in results[0]:
-        save_order_items(order_id, results)
-    else:
-        print(f"Ошибка парсинга: {results}")
-
-    tmp_path = Path(pending['filepath'])
-    if tmp_path.exists():
-        try:
-            archive_path = ARCHIVE_DIR / f"{order_number}{tmp_path.suffix.lower()}"
-            shutil.move(str(tmp_path), str(archive_path))
-            attach_order_file(order_id, archive_path)
-        except Exception as e:
-            print(f"Не удалось переместить файл в архив: {e}")
+    try:
+        archive_path = ARCHIVE_DIR / f"{order_number}{tmp_path.suffix.lower()}"
+        shutil.move(str(tmp_path), str(archive_path))
+        attach_order_file(order_id, archive_path)
+    except Exception as e:
+        print(f"Не удалось переместить файл в архив: {e}")
 
     session.pop('pending_order', None)
     return redirect(url_for('order_detail', order_id=order_id))
@@ -289,7 +363,7 @@ def export_order(order_id):
         ['Дата отгрузки', order.get('ship_date') or '—'],
         ['Адрес', order.get('address') or '—'],
         ['Исходный файл', order.get('source_file') or '—'],
-        [],  # пустая строка
+        [],
         ['№', 'Штрих-код', 'Наименование', 'Количество']
     ]
 
@@ -337,7 +411,6 @@ def api_change_status(order_id):
     if new_status not in allowed_statuses:
         return jsonify({"success": False, "error": "Недопустимый статус"}), 400
 
-    # Проверка: только из draft можно перейти в warehouse
     order, _ = get_order_details(order_id)
     if not order:
         return jsonify({"success": False, "error": "Заявка не найдена"}), 404
