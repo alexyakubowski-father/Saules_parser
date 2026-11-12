@@ -13,8 +13,9 @@ from db import (
     save_order_items, get_all_clients,
     create_order, get_connection,
     get_orders_by_status, get_order_counts, get_order_details,
-    change_order_status, update_item_quantity, delete_item,
-    create_client, delete_order
+    change_order_status, update_item_quantity, update_item_details,
+    remove_item, restore_item, add_manual_item, check_order_readiness,
+    delete_order
 )
 from identifier import load_json, PRODUCTS_FILE
 
@@ -72,12 +73,10 @@ def upload_file():
     note = request.form.get('note')
     manual_entry = request.form.get('manual_entry') == 'on'
 
-    # Сценарий 1: Ручное заполнение (файл не загружен)
     if manual_entry:
         order_id, order_number = create_order(client_id, None, ship_date, address, note)
         return redirect(url_for('order_detail', order_id=order_id))
 
-    # Сценарий 2: Загрузка файла
     if 'file' not in request.files:
         return redirect(url_for('index'))
 
@@ -91,7 +90,6 @@ def upload_file():
         tmp_path = TMP_DIR / f"{uuid.uuid4().hex}{ext}"
         file.save(tmp_path)
 
-        # Читаем только заголовки для страницы разметки
         import pandas as pd
         try:
             if ext == '.csv':
@@ -158,7 +156,6 @@ def process_mapped():
     else:
         print(f"Ошибка парсинга: {results}")
 
-    # Исходный файл уходит в архив под номером заявки
     tmp_path = Path(pending['filepath'])
     if tmp_path.exists():
         try:
@@ -214,29 +211,50 @@ def order_detail(order_id):
     clients = get_all_clients()
     order_counts = get_order_counts()
 
-    has_issues = False
+    # Проверка готовности (без удалённых)
+    is_ready, issues = check_order_readiness(order_id)
+
+    # Группировка дубликатов по ШК (без удалённых)
+    active_items = [i for i in items if not i['is_removed']]
+    barcode_counts = {}
+    for item in active_items:
+        bc = item.get('barcode')
+        if bc:
+            barcode_counts[bc] = barcode_counts.get(bc, 0) + 1
+
     for item in items:
         item['is_problem'] = False
-        if not item.get('barcode') and item.get('match_method') not in ['name_exact', 'barcode', 'manual']:
-            item['is_problem'] = True
-            has_issues = True
-
-    name_counts = {}
-    for item in items:
-        name = item.get('final_name') or item.get('raw_name')
-        name_counts[name] = name_counts.get(name, 0) + 1
-    for item in items:
-        name = item.get('final_name') or item.get('raw_name')
         item['is_duplicate'] = False
         item['is_zero_qty'] = False
-        if name_counts[name] > 1:
-            item['is_problem'] = True
-            item['is_duplicate'] = True
-            has_issues = True
+        item['is_qty_note'] = False
+        item['is_unrecognized'] = False
+
+        if item['is_removed']:
+            continue
+
+        # Количество
         if item.get('final_quantity', 0) == 0:
             item['is_problem'] = True
             item['is_zero_qty'] = True
-            has_issues = True
+
+        # qty_note
+        if item.get('qty_note'):
+            item['is_problem'] = True
+            item['is_qty_note'] = True
+
+        # Метод сопоставления
+        trusted = {'barcode', 'name_exact', 'manual'}
+        if item.get('match_method') not in trusted:
+            item['is_problem'] = True
+            item['is_unrecognized'] = True
+
+        # Дубликаты по ШК
+        bc = item.get('barcode')
+        if bc and barcode_counts.get(bc, 0) > 1:
+            item['is_problem'] = True
+            item['is_duplicate'] = True
+
+    has_issues = not is_ready
 
     return render_template('order_detail.html',
                            order=order,
@@ -244,12 +262,13 @@ def order_detail(order_id):
                            clients=clients,
                            order_counts=order_counts,
                            has_issues=has_issues,
+                           issues=issues,
                            current_status=order['status'])
 
 
 @app.route('/orders/<int:order_id>/export')
 def export_order(order_id):
-    """Экспорт заявки в Excel"""
+    """Экспорт заявки в Excel (без удалённых и нулевых, с шапкой)."""
     order, items = get_order_details(order_id)
     if not order:
         return "Заявка не найдена", 404
@@ -257,20 +276,45 @@ def export_order(order_id):
     import pandas as pd
     from io import BytesIO
 
-    data = []
-    for i, item in enumerate(items, 1):
-        data.append({
-            '№': i,
-            'Штрих-код': item.get('barcode', ''),
-            'Наименование': item.get('final_name') or item.get('raw_name', ''),
-            'Количество': item.get('final_quantity', 0)
-        })
+    # Фильтр: только активные позиции с количеством > 0
+    active_items = [
+        i for i in items
+        if not i['is_removed'] and i.get('final_quantity', 0) > 0
+    ]
 
-    df = pd.DataFrame(data)
+    # Шапка
+    header_data = [
+        ['Номер заявки', order['number']],
+        ['Клиент', order.get('client_name') or '—'],
+        ['Дата отгрузки', order.get('ship_date') or '—'],
+        ['Адрес', order.get('address') or '—'],
+        ['Исходный файл', order.get('source_file') or '—'],
+        [],  # пустая строка
+        ['№', 'Штрих-код', 'Наименование', 'Количество']
+    ]
+
+    # Позиции
+    item_data = []
+    for i, item in enumerate(active_items, 1):
+        item_data.append([
+            i,
+            item.get('barcode', ''),
+            item.get('final_name') or item.get('raw_name', ''),
+            item.get('final_quantity', 0)
+        ])
+
+    # Итог
+    total_qty = sum(i['final_quantity'] for i in active_items)
+    item_data.append([])
+    item_data.append(['', '', 'Итого позиций:', len(active_items)])
+    item_data.append(['', '', 'Итого единиц:', total_qty])
+
+    all_data = header_data + item_data
+    df = pd.DataFrame(all_data)
 
     output = BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        df.to_excel(writer, index=False, sheet_name='Заявка')
+        df.to_excel(writer, index=False, header=False, sheet_name='Заявка')
 
     output.seek(0)
 
@@ -287,10 +331,28 @@ def export_order(order_id):
 def api_change_status(order_id):
     data = request.get_json()
     new_status = data.get('status')
-    if new_status:
-        change_order_status(order_id, new_status)
-        return jsonify({"success": True})
-    return jsonify({"success": False}), 400
+
+    # Белый список статусов
+    allowed_statuses = {'draft', 'warehouse', 'assembly', 'ready', 'shipped'}
+    if new_status not in allowed_statuses:
+        return jsonify({"success": False, "error": "Недопустимый статус"}), 400
+
+    # Проверка: только из draft можно перейти в warehouse
+    order, _ = get_order_details(order_id)
+    if not order:
+        return jsonify({"success": False, "error": "Заявка не найдена"}), 404
+
+    if order['status'] == 'draft' and new_status == 'warehouse':
+        is_ready, issues = check_order_readiness(order_id)
+        if not is_ready:
+            return jsonify({
+                "success": False,
+                "error": "Заявка не готова к отправке",
+                "issues": issues
+            }), 400
+
+    change_order_status(order_id, new_status)
+    return jsonify({"success": True})
 
 
 @app.route('/api/items/<int:item_id>/quantity', methods=['POST'])
@@ -298,14 +360,26 @@ def api_update_quantity(item_id):
     data = request.get_json()
     new_qty = data.get('quantity')
     if new_qty is not None:
-        update_item_quantity(item_id, int(new_qty))
-        return jsonify({"success": True})
+        try:
+            qty_int = int(new_qty)
+            if qty_int < 0:
+                return jsonify({"success": False, "error": "Количество не может быть отрицательным"}), 400
+            update_item_quantity(item_id, qty_int)
+            return jsonify({"success": True})
+        except (ValueError, TypeError):
+            return jsonify({"success": False, "error": "Некорректное количество"}), 400
     return jsonify({"success": False}), 400
 
 
 @app.route('/api/items/<int:item_id>/remove', methods=['POST'])
 def api_remove_item(item_id):
-    delete_item(item_id)
+    remove_item(item_id)
+    return jsonify({"success": True})
+
+
+@app.route('/api/items/<int:item_id>/restore', methods=['POST'])
+def api_restore_item(item_id):
+    restore_item(item_id)
     return jsonify({"success": True})
 
 
@@ -335,17 +409,30 @@ def api_update_item(item_id):
         if not found:
             return jsonify({"success": False, "error": "Товар не найден в каталоге. Выберите из списка."}), 400
 
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute('''
-        UPDATE order_items
-        SET final_name = ?, barcode = ?, match_method = 'manual'
-        WHERE id = ?
-    ''', (final_name, barcode, item_id))
-    conn.commit()
-    conn.close()
-
+    update_item_details(item_id, final_name, barcode, 'manual')
     return jsonify({"success": True})
+
+
+@app.route('/api/orders/<int:order_id>/add-item', methods=['POST'])
+def api_add_item(order_id):
+    data = request.get_json()
+    raw_name = data.get('raw_name', '').strip()
+    barcode = data.get('barcode', '').strip()
+    final_name = data.get('final_name', '').strip()
+    quantity = data.get('quantity', 0)
+
+    if not final_name:
+        return jsonify({"success": False, "error": "Название обязательно"}), 400
+
+    try:
+        quantity = int(quantity)
+        if quantity < 0:
+            return jsonify({"success": False, "error": "Количество не может быть отрицательным"}), 400
+    except (ValueError, TypeError):
+        return jsonify({"success": False, "error": "Некорректное количество"}), 400
+
+    item_id = add_manual_item(order_id, raw_name or final_name, barcode, final_name, quantity)
+    return jsonify({"success": True, "item_id": item_id})
 
 
 @app.route('/api/orders/<int:order_id>/delete', methods=['POST'])

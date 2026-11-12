@@ -156,7 +156,7 @@ def create_order(client_id, source_file, ship_date, address, note):
     """Создаёт заявку. Номер: ггммчч-NNNN, счётчик сквозной за год."""
     now = datetime.now()
     ts = now.strftime('%Y-%m-%d %H:%M:%S')
-    prefix = now.strftime('%y%m%d')   # для формата ггггммчч заменить на '%Y%m%d'
+    prefix = now.strftime('%y%m%d')
     year = now.year
     cid = _normalize_client_id(client_id)
 
@@ -228,7 +228,6 @@ def get_order_details(order_id):
         ).fetchone()
         order = dict(row) if row else None
 
-        # Возвращаем ВСЕ позиции, включая удалённые (с флагом is_removed)
         items = conn.execute(
             "SELECT * FROM order_items WHERE order_id = ? ORDER BY row_number ASC",
             (order_id,)
@@ -275,10 +274,24 @@ def save_order_items(order_id, items: list[dict]):
 
 
 def update_item_quantity(item_id, new_quantity):
+    """Обновляет количество и очищает qty_note (менеджер подтвердил значение)."""
     with db_write() as conn:
         conn.execute(
-            "UPDATE order_items SET final_quantity = ? WHERE id = ?",
+            "UPDATE order_items SET final_quantity = ?, qty_note = NULL WHERE id = ?",
             (new_quantity, item_id)
+        )
+
+
+def update_item_details(item_id, final_name, barcode, match_method='manual'):
+    """Обновляет товар позиции (название и ШК)."""
+    with db_write() as conn:
+        conn.execute(
+            """
+            UPDATE order_items
+            SET final_name = ?, barcode = ?, match_method = ?
+            WHERE id = ?
+            """,
+            (final_name, barcode, match_method, item_id)
         )
 
 
@@ -288,6 +301,85 @@ def remove_item(item_id):
         conn.execute(
             "UPDATE order_items SET is_removed = 1 WHERE id = ?", (item_id,)
         )
+
+
+def restore_item(item_id):
+    """Восстанавливает удалённую позицию."""
+    with db_write() as conn:
+        conn.execute(
+            "UPDATE order_items SET is_removed = 0 WHERE id = ?", (item_id,)
+        )
+
+
+def add_manual_item(order_id, raw_name, barcode, final_name, quantity):
+    """Добавляет позицию вручную."""
+    with db_write() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO order_items
+                (order_id, raw_name, barcode, final_name, final_quantity,
+                 added_manually, match_method, confidence)
+            VALUES (?, ?, ?, ?, ?, 1, 'manual', 1.0)
+            """,
+            (order_id, raw_name, barcode, final_name, quantity)
+        )
+        return cur.lastrowid
+
+
+def check_order_readiness(order_id):
+    """
+    Проверяет готовность заявки к отправке на склад.
+    Возвращает (is_ready: bool, issues: list[str]).
+    Не учитывает удалённые позиции.
+    """
+    with db_read() as conn:
+        items = conn.execute(
+            """
+            SELECT * FROM order_items
+            WHERE order_id = ? AND is_removed = 0
+            """,
+            (order_id,)
+        ).fetchall()
+
+    if not items:
+        return False, ["Заявка пустая"]
+
+    issues = []
+    trusted_methods = {'barcode', 'name_exact', 'manual'}
+
+    # Группировка по ШК для поиска дубликатов
+    barcode_groups = {}
+    for item in items:
+        bc = item['barcode']
+        if bc:
+            if bc not in barcode_groups:
+                barcode_groups[bc] = []
+            barcode_groups[bc].append(item)
+
+    for item in items:
+        # Проверка количества
+        if item['final_quantity'] == 0:
+            issues.append(f"Позиция '{item['raw_name']}': количество не указано")
+
+        # Проверка qty_note (требуется уточнение)
+        if item['qty_note']:
+            issues.append(f"Позиция '{item['raw_name']}': {item['qty_note']}")
+
+        # Проверка метода сопоставления
+        if item['match_method'] not in trusted_methods:
+            if item['barcode'] and item['match_method'] == 'barcode_unknown':
+                issues.append(f"Позиция '{item['raw_name']}': ШК не найден в справочнике")
+            elif item['match_method'] == 'fuzzy_hint':
+                issues.append(f"Позиция '{item['raw_name']}': требует проверки (подсказка)")
+            else:
+                issues.append(f"Позиция '{item['raw_name']}': не распознана")
+
+        # Проверка дубликатов по ШК
+        bc = item['barcode']
+        if bc and len(barcode_groups.get(bc, [])) > 1:
+            issues.append(f"Позиция '{item['raw_name']}': дубликат (ШК {bc})")
+
+    return len(issues) == 0, issues
 
 
 def get_all_clients():
