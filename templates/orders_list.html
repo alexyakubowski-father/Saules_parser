@@ -27,13 +27,28 @@
             align-items: center;
             height: 64px;
         }
-        .topbar-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+        .topbar-brand {
+            text-decoration: none;
+            color: inherit;
+            transition: opacity 0.15s;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+            padding-left: 16px;
+        }
+        .topbar-brand:hover { opacity: 0.8; }
         .topbar-logo-center { display: flex; align-items: center; justify-content: center; }
         .topbar-user { display: flex; align-items: center; gap: 16px; font-size: 14px; justify-self: end; }
         .user-avatar {
             width: 32px; height: 32px; background: #d1fae5; color: var(--primary);
             border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600;
         }
+        .btn-logout {
+            padding: 6px 12px; background: white; border: 1px solid var(--border); border-radius: 6px;
+            text-decoration: none; color: var(--text-muted); font-size: 13px; transition: all 0.15s;
+        }
+        .btn-logout:hover { background: #f9fafb; color: var(--text-main); }
 
         /* LAYOUT */
         .layout { display: flex; height: calc(100vh - 64px); }
@@ -109,41 +124,16 @@
         }
         .empty-state-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
         .empty-state-text { font-size: 16px; }
-
-        /* ПРАВЫЙ САЙДБАР */
-        .sidebar-right {
-            width: 300px; background: var(--bg-card); border-left: 1px solid var(--border);
-            padding: 24px; display: flex; flex-direction: column;
-        }
-        .client-list { flex: 1; overflow-y: auto; margin-top: 16px; }
-        .client-item {
-            display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px;
-            text-decoration: none; color: var(--text-main); margin-bottom: 8px; transition: background 0.2s;
-        }
-        .client-item:hover { background: #f3f4f6; }
-        .client-avatar {
-            width: 36px; height: 36px; background: #f3f4f6; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; color: var(--text-muted);
-        }
-        .client-info { flex: 1; }
-        .client-name { font-size: 13px; font-weight: 500; }
-        .client-contact { font-size: 11px; color: var(--text-muted); }
-        .btn-add {
-            width: 100%; padding: 12px; background: white; border: 1px dashed var(--border);
-            border-radius: 8px; color: var(--primary); font-weight: 500; cursor: pointer; margin-top: 16px;
-            display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
-        }
-        .btn-add:hover { background: #ecfdf5; border-color: var(--primary); }
     </style>
 </head>
 <body>
 
     <!-- ШАПКА -->
     <header class="topbar">
-        <div class="topbar-brand">
-            <div style="font-weight: 600; font-size: 16px; line-height: 1.2;">Менеджер заявок</div>
+        <a href="/" class="topbar-brand">
+            <div style="font-weight: 700; font-size: 18px; color: var(--primary); line-height: 1.2;">Менеджер заявок</div>
             <div style="font-weight: 400; color: var(--text-muted); font-size: 12px; line-height: 1.2;">Рабочее пространство</div>
-        </div>
+        </a>
         <div class="topbar-logo-center">
             <img src="/static/logo.png" alt="AROMA'Saules" style="height: 40px;">
         </div>
@@ -153,6 +143,7 @@
                 <div style="font-size: 12px; color: var(--text-muted);">Saules</div>
             </div>
             <div class="user-avatar">М</div>
+            <a href="/logout" class="btn-logout">Выйти</a>
         </div>
     </header>
 
@@ -212,24 +203,6 @@
                 </div>
             {% endif %}
         </main>
-
-        <!-- ПРАВЫЙ САЙДБАР -->
-        <aside class="sidebar-right">
-            <div style="font-size: 16px; font-weight: 600;">Мои клиенты</div>
-            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">{{ clients|length }} активных клиентов</div>
-            <div class="client-list">
-                {% for c in clients %}
-                <a href="/clients" class="client-item">
-                    <div class="client-avatar">{{ c.name[:2]|upper }}</div>
-                    <div class="client-info">
-                        <div class="client-name">{{ c.name }}</div>
-                        <div class="client-contact">{{ c.address or 'Адрес не указан' }}</div>
-                    </div>
-                </a>
-                {% endfor %}
-            </div>
-            <a href="/clients" class="btn-add">+ Добавить клиента</a>
-        </aside>
     </div>
 
 </body>

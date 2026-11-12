@@ -1,6 +1,6 @@
 # app.py
 import os
-from flask import Flask, render_template, request, redirect, url_for, jsonify
+from flask import Flask, render_template, request, redirect, url_for, jsonify, session
 from werkzeug.utils import secure_filename
 
 from parser_core import process_file
@@ -14,6 +14,7 @@ from db import (
 from identifier import load_json, PRODUCTS_FILE
 
 app = Flask(__name__)
+app.secret_key = 'saules-manager-2026-secret-key'
 
 UPLOAD_FOLDER = 'uploads'
 ALLOWED_EXTENSIONS = {'xlsx', 'xls', 'csv'}
@@ -46,7 +47,21 @@ def index():
                            order_counts=order_counts)
 
 @app.route('/upload', methods=['POST'])
+
+@app.route('/upload', methods=['POST'])
 def upload_file():
+    client_id = request.form.get('client_id')
+    ship_date = request.form.get('ship_date')
+    address = request.form.get('address')
+    note = request.form.get('note')
+    manual_entry = request.form.get('manual_entry') == 'on'
+
+    # Сценарий 1: Ручное заполнение (файл не загружен)
+    if manual_entry:
+        order_id, order_number = create_order(client_id, 'manual', ship_date, address, note)
+        return redirect(url_for('order_detail', order_id=order_id))
+
+    # Сценарий 2: Загрузка файла
     if 'file' not in request.files:
         return redirect(request.url)
 
@@ -59,24 +74,79 @@ def upload_file():
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         file.save(filepath)
 
-        client_id = request.form.get('client_id')
-        ship_date = request.form.get('ship_date')
-        address = request.form.get('address')
-        note = request.form.get('note')
+        # Читаем только заголовки для страницы разметки
+        import pandas as pd
+        try:
+            if filename.endswith('.csv'):
+                df = pd.read_csv(filepath, nrows=5)
+            else:
+                df = pd.read_excel(filepath, nrows=5)
 
-        order_id, order_number = create_order(client_id, filename, ship_date, address, note)
+            columns = [str(col).strip() for col in df.columns]
 
-        results = process_file(filepath, client_id=int(client_id) if client_id else None)
+            # Сохраняем временные данные формы в сессию
+            session['pending_order'] = {
+                'client_id': client_id,
+                'ship_date': ship_date,
+                'address': address,
+                'note': note,
+                'filename': filename,
+                'filepath': filepath
+            }
 
-        if results and 'error' not in results[0]:
-            save_order_items(order_id, results)
-        else:
-            print(f"Ошибка парсинга: {results}")
+            return render_template('map_columns.html', columns=columns, filename=filename)
 
-        os.remove(filepath)
-        return redirect(url_for('order_detail', order_id=order_id))
+        except Exception as e:
+            print(f"Ошибка чтения файла для разметки: {e}")
+            os.remove(filepath)
+            return "Ошибка чтения файла. Убедитесь, что это корректный Excel или CSV.", 400
 
     return redirect(url_for('index'))
+
+@app.route('/process_mapped', methods=['POST'])
+def process_mapped():
+    pending = session.get('pending_order')
+    if not pending:
+        return redirect(url_for('index'))
+
+    name_idx = request.form.get('name_idx')
+    qty_idx = request.form.get('qty_idx')
+    barcode_idx = request.form.get('barcode_idx')
+
+    if not name_idx or not qty_idx:
+        return "Не выбраны обязательные столбцы", 400
+
+    # Создаем заявку
+    order_id, order_number = create_order(
+        pending['client_id'],
+        pending['filename'],
+        pending['ship_date'],
+        pending['address'],
+        pending['note']
+    )
+
+    # Вызываем парсер с явными индексами (1-based, как ожидает parser_core)
+    results = process_file(
+        pending['filepath'],
+        client_id=int(pending['client_id']) if pending['client_id'] else None,
+        force_cols={
+            'name': int(name_idx),
+            'qty': int(qty_idx),
+            'barcode': int(barcode_idx) if barcode_idx else None
+        }
+    )
+
+    if results and 'error' not in results[0]:
+        save_order_items(order_id, results)
+    else:
+        print(f"Ошибка парсинга: {results}")
+
+    # Очищаем сессию и удаляем файл
+    session.pop('pending_order', None)
+    if os.path.exists(pending['filepath']):
+        os.remove(pending['filepath'])
+
+    return redirect(url_for('order_detail', order_id=order_id))
 
 @app.route('/orders/<status>')
 def orders_by_status(status):
@@ -129,8 +199,15 @@ def order_detail(order_id):
         name_counts[name] = name_counts.get(name, 0) + 1
     for item in items:
         name = item.get('final_name') or item.get('raw_name')
+        item['is_duplicate'] = False
+        item['is_zero_qty'] = False
         if name_counts[name] > 1:
             item['is_problem'] = True
+            item['is_duplicate'] = True
+            has_issues = True
+        if item.get('final_quantity', 0) == 0:
+            item['is_problem'] = True
+            item['is_zero_qty'] = True
             has_issues = True
 
     return render_template('order_detail.html',
@@ -301,6 +378,24 @@ def api_catalog():
     products = load_json(PRODUCTS_FILE)
     catalog = [{"barcode": bc, "name": data["name"]} for bc, data in products.items()]
     return jsonify(catalog)
+
+@app.route('/api/clients', methods=['POST'])
+
+@app.route('/api/clients', methods=['POST'])
+
+def api_create_client():
+    data = request.get_json()
+    name = data.get('name', '').strip()
+    address = data.get('address', '').strip()
+
+    if not name:
+        return jsonify({"success": False, "error": "Название клиента обязательно"}), 400
+
+    success = create_client(name, address, None, None, None)
+    if success:
+        return jsonify({"success": True})
+    else:
+        return jsonify({"success": False, "error": "Клиент с таким названием уже существует"}), 400
 
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)

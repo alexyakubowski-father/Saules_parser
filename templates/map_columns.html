@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Разметка столбцов — {{ filename }}</title>
+    <style>
+        :root { --primary: #059669; --bg-body: #f9fafb; --bg-card: #ffffff; --text-main: #111827; --text-muted: #6b7280; --border: #e5e7eb; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-body); color: var(--text-main); padding: 40px 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .card { background: var(--bg-card); border-radius: 12px; padding: 32px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        h2 { font-size: 20px; margin-bottom: 8px; }
+        .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
+
+        table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+        th { text-align: left; padding: 12px; border-bottom: 2px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-muted); }
+        td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; font-family: monospace; }
+
+        .mapping-row { background: #f9fafb; }
+        .mapping-row td { padding: 16px 12px; vertical-align: top; }
+        .radio-group { display: flex; flex-direction: column; gap: 6px; }
+        .radio-label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+        .radio-label input { accent-color: var(--primary); }
+        .radio-label .hint { font-size: 11px; color: var(--text-muted); }
+
+        .actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 24px; border-top: 1px solid var(--border); }
+        .btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; text-decoration: none; }
+        .btn-secondary { background: white; border: 1px solid var(--border); color: var(--text-main); }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+        #error-msg { color: #ef4444; font-size: 14px; margin-bottom: 16px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h2>Разметка столбцов</h2>
+            <div class="subtitle">Файл: <strong>{{ filename }}</strong>. Отметьте, какой столбец за что отвечает.</div>
+            <div id="error-msg"></div>
+
+            <form id="map-form" action="/process_mapped" method="POST">
+                <table>
+                    <thead>
+                        <tr>
+                            {% for col in columns %}
+                            <th>{{ col }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="mapping-row">
+                            {% for i in range(columns|length) %}
+                            <td>
+                                <div class="radio-group">
+                                    <label class="radio-label">
+                                        <input type="radio" name="name_idx" value="{{ i+1 }}" required>
+                                        <span>Наименование <span style="color: #ef4444;">*</span></span>
+                                    </label>
+                                    <label class="radio-label">
+                                        <input type="radio" name="qty_idx" value="{{ i+1 }}" required>
+                                        <span>Количество <span style="color: #ef4444;">*</span></span>
+                                    </label>
+                                    <label class="radio-label">
+                                        <input type="radio" name="barcode_idx" value="{{ i+1 }}">
+                                        <span>Штрих-код</span>
+                                    </label>
+                                    <label class="radio-label">
+                                        <input type="radio" name="ignore_{{ i }}" value="1">
+                                        <span class="hint">Не использовать</span>
+                                    </label>
+                                </div>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="actions">
+                    <a href="/" class="btn btn-secondary">Отмена</a>
+                    <button type="submit" class="btn btn-primary" id="submit-btn">Обработать заявку →</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Проверяем, что выбраны обязательные поля
+        const form = document.getElementById('map-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const errorMsg = document.getElementById('error-msg');
+
+        form.addEventListener('submit', function(e) {
+            const nameSelected = document.querySelector('input[name="name_idx"]:checked');
+            const qtySelected = document.querySelector('input[name="qty_idx"]:checked');
+
+            if (!nameSelected || !qtySelected) {
+                e.preventDefault();
+                errorMsg.textContent = 'Обязательно выберите столбцы для "Наименование" и "Количество"';
+                errorMsg.style.display = 'block';
+                return false;
+            }
+
+            // Проверяем, что не выбрали один и тот же столбец для разных полей
+            if (nameSelected.value === qtySelected.value) {
+                e.preventDefault();
+                errorMsg.textContent = 'Нельзя выбрать один и тот же столбец для разных полей';
+                errorMsg.style.display = 'block';
+                return false;
+            }
+        });
+    </script>
+</body>
+</html>

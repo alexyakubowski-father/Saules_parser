@@ -64,7 +64,7 @@ def find_table_end(df: pd.DataFrame, start_row: int) -> int:
                 break
     return end_row
 
-def process_file(file_path: str, client_id: int = None) -> list[dict]:
+def process_file(file_path: str, client_id: int = None, force_cols: dict = None) -> list[dict]:
     """Главная функция обработки файла"""
     products = load_json(PRODUCTS_FILE)
     matches = load_json(MATCHES_FILE)
@@ -83,55 +83,68 @@ def process_file(file_path: str, client_id: int = None) -> list[dict]:
     if df.empty:
         return [{'error': 'Файл пуст'}]
 
-    # Получаем шаблон клиента, если указан client_id
-    client_template = None
-    if client_id:
-        from db import get_connection
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute('SELECT col_barcode_idx, col_name_idx, col_qty_idx FROM clients WHERE id = ?', (client_id,))
-        row = cursor.fetchone()
-        conn.close()
-        if row:
-            client_template = {
-                'barcode': row[0],
-                'name': row[1],
-                'qty': row[2]
-            }
+    # 1. Находим строку с заголовками
+    start_row = find_table_start(df)
+    header_row = df.iloc[start_row]
 
-    # Если есть шаблон клиента — используем его, иначе автодетект
-    if client_template and client_template.get('name') and client_template.get('qty'):
-        # Используем шаблон клиента (номера столбцов, 1-based)
-        start_row = find_table_start(df)
-        data_df = df.iloc[start_row + 1:].copy()
+    mapping = {}
 
-        # Преобразуем 1-based индексы в 0-based для pandas
-        barcode_col_idx = client_template['barcode'] - 1 if client_template.get('barcode') else None
-        name_col_idx = client_template['name'] - 1
-        qty_col_idx = client_template['qty'] - 1
+    # 2. Приоритет 1: Ручная разметка из интерфейса (force_cols)
+    if force_cols and force_cols.get('name') and force_cols.get('qty'):
+        name_idx = int(force_cols['name']) - 1
+        qty_idx = int(force_cols['qty']) - 1
+        barcode_idx = int(force_cols['barcode']) - 1 if force_cols.get('barcode') else None
 
-        mapping = {}
-        if barcode_col_idx is not None:
-            mapping['barcode'] = data_df.columns[barcode_col_idx]
-        mapping['product_name'] = data_df.columns[name_col_idx]
-        mapping['quantity'] = data_df.columns[qty_col_idx]
+        mapping['product_name'] = header_row.iloc[name_idx]
+        mapping['quantity'] = header_row.iloc[qty_idx]
+        if barcode_idx is not None and barcode_idx >= 0:
+            mapping['barcode'] = header_row.iloc[barcode_idx]
 
-        print(f"📋 Использован шаблон клиента: {mapping}")
-    else:
-        # Автодетект заголовков
-        start_row = find_table_start(df)
-        header_row = df.iloc[start_row]
+        print(f"📋 Использована ручная разметка: {mapping}")
+
+    # 3. Приоритет 2: Шаблон клиента из БД (если ручная разметка не сработала или не передана)
+    if 'product_name' not in mapping or 'quantity' not in mapping:
+        client_template = None
+        if client_id:
+            from db import get_connection
+            conn = get_connection()
+            cursor = conn.cursor()
+            cursor.execute('SELECT col_barcode_idx, col_name_idx, col_qty_idx FROM clients WHERE id = ?', (client_id,))
+            row = cursor.fetchone()
+            conn.close()
+            if row:
+                client_template = {
+                    'barcode': row[0],
+                    'name': row[1],
+                    'qty': row[2]
+                }
+
+        if client_template and client_template.get('name') and client_template.get('qty'):
+            barcode_col_idx = client_template['barcode'] - 1 if client_template.get('barcode') else None
+            name_col_idx = client_template['name'] - 1
+            qty_col_idx = client_template['qty'] - 1
+
+            if barcode_col_idx is not None and barcode_col_idx >= 0:
+                mapping['barcode'] = header_row.iloc[barcode_col_idx]
+            mapping['product_name'] = header_row.iloc[name_col_idx]
+            mapping['quantity'] = header_row.iloc[qty_col_idx]
+
+            print(f"📋 Использован шаблон клиента из БД: {mapping}")
+
+    # 4. Приоритет 3: Автодетект (если ни один из предыдущих способов не дал результата)
+    if 'product_name' not in mapping or 'quantity' not in mapping:
         original_columns = [col for col in header_row.values if pd.notna(col)]
         mapping = detect_headers(original_columns)
-
-        if 'product_name' not in mapping or 'quantity' not in mapping:
-            return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}]
-
         print(f"🔍 Автодетект заголовков: {mapping}")
 
-        end_row = find_table_end(df, start_row)
-        data_df = df.iloc[start_row + 1:end_row + 1].copy()
-        data_df.columns = header_row.values
+    # Финальная проверка: если так и не нашли обязательные колонки
+    if 'product_name' not in mapping or 'quantity' not in mapping:
+        return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}]
+
+    # Нарезаем данные и присваиваем им имена колонок из найденного mapping
+    end_row = find_table_end(df, start_row)
+    data_df = df.iloc[start_row + 1 : end_row + 1].copy()
+    data_df.columns = header_row.values
 
     results = []
     qty_col_name = mapping.get('quantity', '')
@@ -152,6 +165,7 @@ def process_file(file_path: str, client_id: int = None) -> list[dict]:
         else:
             qty = normalize_quantity(raw_qty)
 
+            # Если количество всё ещё 0, пытаемся найти его в других колонках этой строки
             if qty == 0:
                 skip_keywords = ['п/п', '№', 'n/', 'id', 'номер', 'n ', 'nп/п', 'n п/п']
                 for col_name, val in row.items():
@@ -173,6 +187,7 @@ def process_file(file_path: str, client_id: int = None) -> list[dict]:
         result = {
             'row_number': index + 2,
             'raw_name': raw_name,
+            'raw_quantity': str(raw_qty).strip() if raw_qty is not None else '',
             'quantity': qty,
             'barcode': identification['barcode'],
             'final_name': identification['product_name'],

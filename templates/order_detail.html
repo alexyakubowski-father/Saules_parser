@@ -29,28 +29,21 @@
             align-items: center;
             height: 64px;
         }
-        .topbar-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+        .topbar-brand { text-decoration: none; color: inherit; transition: opacity 0.15s; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-left: 16px; }
+        .topbar-brand:hover { opacity: 0.8; }
         .topbar-logo-center { display: flex; align-items: center; justify-content: center; }
         .topbar-user { display: flex; align-items: center; gap: 16px; font-size: 14px; justify-self: end; }
-        .user-avatar {
-            width: 32px; height: 32px; background: #d1fae5; color: var(--primary);
-            border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600;
-        }
+        .user-avatar { width: 32px; height: 32px; background: #d1fae5; color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+        .btn-logout { padding: 6px 12px; background: white; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: var(--text-muted); font-size: 13px; transition: all 0.15s; }
+        .btn-logout:hover { background: #f9fafb; color: var(--text-main); }
 
         .layout { display: flex; height: calc(100vh - 64px); }
 
-        .sidebar-left {
-            width: 260px; background: var(--bg-card); border-right: 1px solid var(--border);
-            padding: 24px 0; display: flex; flex-direction: column;
-        }
+        .sidebar-left { width: 260px; background: var(--bg-card); border-right: 1px solid var(--border); padding: 24px 0; display: flex; flex-direction: column; }
         .sidebar-header { padding: 0 24px 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
         .sidebar-title { font-weight: 600; font-size: 14px; }
         .sidebar-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-        .nav-item {
-            display: flex; justify-content: space-between; align-items: center;
-            padding: 12px 24px; text-decoration: none; color: var(--text-main); font-size: 14px;
-            border-left: 3px solid transparent; transition: all 0.2s;
-        }
+        .nav-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; text-decoration: none; color: var(--text-main); font-size: 14px; border-left: 3px solid transparent; transition: all 0.2s; }
         .nav-item:hover { background: #f3f4f6; }
         .nav-item.active { background: #ecfdf5; border-left-color: var(--primary); color: var(--primary); font-weight: 500; }
         .nav-count { background: #f3f4f6; padding: 2px 8px; border-radius: 12px; font-size: 12px; color: var(--text-muted); }
@@ -59,16 +52,7 @@
         .page-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
         .page-label::before { content: ''; width: 6px; height: 6px; background: var(--primary); border-radius: 50%; }
 
-        .order-header {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 24px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            margin-bottom: 24px;
-        }
+        .order-header { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
         .order-info h2 { font-size: 14px; color: var(--text-muted); font-weight: 500; margin-bottom: 12px; }
         .order-info-row { display: flex; margin-bottom: 8px; font-size: 14px; }
         .order-info-label { width: 140px; color: var(--text-muted); }
@@ -77,53 +61,42 @@
         .order-number-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
         .order-number { font-size: 36px; font-weight: 700; color: var(--primary); font-family: 'Courier New', monospace; letter-spacing: 1px; }
 
-        .warning-banner {
-            background: var(--warning-bg);
-            border: 1px solid #fcd34d;
-            border-radius: 8px;
-            padding: 12px 16px;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 14px;
-            color: #92400e;
-        }
+        .warning-banner { background: var(--warning-bg); border: 1px solid #fcd34d; border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; font-size: 14px; color: #92400e; }
         .warning-banner::before { content: '⚠️'; font-size: 18px; }
 
-        .card { background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
+        /* ДВЕ ТАБЛИЦЫ БОК О БОК */
+        .tables-container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
+        .table-panel { background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .table-panel-header { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid var(--border); }
+        .table-panel-header.original { color: var(--text-muted); }
+        .table-panel-header.processed { color: var(--primary); }
+
         .items-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-        .items-table th {
-            text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 600;
-            color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;
-            border-bottom: 2px solid var(--border);
-        }
+        .items-table th { text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border); }
         .items-table td { padding: 12px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
-        .items-table tr.problem-row { background: #fef3c7; }
-        .items-table tr.problem-row:hover { background: #fde68a; }
-        .qty-input {
-            width: 70px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
-            font-size: 14px; text-align: center;
-        }
+
+        /* Левая таблица — серый текст, нередактируемо */
+        .original-table td { color: var(--text-muted); font-size: 13px; }
+        .original-table tr { transition: background 0.15s; }
+        .original-table tr.removed-row { text-decoration: line-through; opacity: 0.5; }
+
+        /* Правая таблица — кликабельная, с hover */
+        .processed-table tr { cursor: pointer; transition: background 0.15s; }
+        .processed-table tr:hover { background: #f0fdf4; }
+        .processed-table tr.problem-row { background: #fef3c7; }
+        .processed-table tr.problem-row:hover { background: #fde68a; }
+        .processed-table tr.removed-row { text-decoration: line-through; color: var(--text-muted); opacity: 0.6; pointer-events: none; }
+
+        .qty-input { width: 70px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; text-align: center; }
         .qty-input:focus { outline: none; border-color: var(--primary); }
-        .btn-icon {
-            background: none; border: none; cursor: pointer; color: var(--text-muted);
-            font-size: 18px; padding: 4px 8px; border-radius: 4px; transition: all 0.15s;
-        }
+        .btn-icon { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 18px; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
         .btn-icon:hover { color: var(--danger); background: #fee2e2; }
-        .problem-badge {
-            display: inline-block; font-size: 10px; color: #92400e; background: #fde68a;
-            padding: 2px 6px; border-radius: 4px; margin-left: 8px; font-weight: 500;
-        }
+        .problem-badge { display: inline-block; font-size: 10px; color: #92400e; background: #fde68a; padding: 2px 6px; border-radius: 4px; margin-left: 8px; font-weight: 500; }
 
         .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; }
         .actions-left { display: flex; gap: 12px; }
         .actions-right { display: flex; gap: 12px; }
-        .btn {
-            padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;
-            cursor: pointer; border: none; transition: all 0.2s; text-decoration: none;
-            display: inline-flex; align-items: center; gap: 8px;
-        }
+        .btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; transition: all 0.2s; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
         .btn-secondary { background: white; border: 1px solid var(--border); color: var(--text-main); }
         .btn-secondary:hover { background: #f9fafb; }
         .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -131,51 +104,18 @@
         .btn-primary:hover { background: var(--primary-hover); }
         .btn-danger { background: white; border: 1px solid var(--danger); color: var(--danger); }
         .btn-danger:hover { background: #fee2e2; }
-        .btn[title] { position: relative; }
 
-        .sidebar-right {
-            width: 300px; background: var(--bg-card); border-left: 1px solid var(--border);
-            padding: 24px; display: flex; flex-direction: column;
-        }
-        .client-list { flex: 1; overflow-y: auto; margin-top: 16px; }
-        .client-item {
-            display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px;
-            text-decoration: none; color: var(--text-main); margin-bottom: 8px; transition: background 0.2s;
-        }
-        .client-item:hover { background: #f3f4f6; }
-        .client-avatar {
-            width: 36px; height: 36px; background: #f3f4f6; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; color: var(--text-muted);
-        }
-        .client-info { flex: 1; }
-        .client-name { font-size: 13px; font-weight: 500; }
-        .client-contact { font-size: 11px; color: var(--text-muted); }
-        .btn-add {
-            width: 100%; padding: 12px; background: white; border: 1px dashed var(--border);
-            border-radius: 8px; color: var(--primary); font-weight: 500; cursor: pointer; margin-top: 16px;
-            display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
-        }
-        .btn-add:hover { background: #ecfdf5; border-color: var(--primary); }
-
-        /* Модальное окно */
-        .modal-overlay {
-            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;
-        }
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
         .modal-overlay.active { display: flex; }
-        .modal-content {
-            background: white; border-radius: 12px; padding: 32px; max-width: 600px; width: 90%;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-        }
+        .modal-content { background: white; border-radius: 12px; padding: 32px; max-width: 600px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
 
-        /* Печать */
         @media print {
-            .topbar, .sidebar-left, .sidebar-right, .actions, .btn-icon, .warning-banner { display: none !important; }
+            .topbar, .sidebar-left, .actions, .btn-icon, .warning-banner { display: none !important; }
             .layout { display: block; height: auto; }
             .main-content { padding: 0; overflow: visible; }
             .order-header { box-shadow: none; border: 1px solid #ddd; }
-            .card { box-shadow: none; border: 1px solid #ddd; }
-            .items-table tr.problem-row { background: white !important; }
+            .table-panel { box-shadow: none; border: 1px solid #ddd; }
+            .processed-table tr.problem-row { background: white !important; }
             .problem-badge { display: none; }
             body { background: white; }
         }
@@ -184,10 +124,10 @@
 <body>
 
     <header class="topbar">
-        <div class="topbar-brand">
-            <div style="font-weight: 600; font-size: 16px; line-height: 1.2;">Менеджер заявок</div>
+        <a href="/" class="topbar-brand">
+            <div style="font-weight: 700; font-size: 18px; color: var(--primary); line-height: 1.2;">Менеджер заявок</div>
             <div style="font-weight: 400; color: var(--text-muted); font-size: 12px; line-height: 1.2;">Рабочее пространство</div>
-        </div>
+        </a>
         <div class="topbar-logo-center">
             <img src="/static/logo.png" alt="AROMA'Saules" style="height: 40px;">
         </div>
@@ -197,6 +137,7 @@
                 <div style="font-size: 12px; color: var(--text-muted);">Saules</div>
             </div>
             <div class="user-avatar">М</div>
+            <a href="/logout" class="btn-logout">Выйти</a>
         </div>
     </header>
 
@@ -268,49 +209,83 @@
             </div>
             {% endif %}
 
-            <div class="card">
-                <table class="items-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 50px;">№</th>
-                            <th>Наименование</th>
-                            <th style="width: 120px;">Штрих-код</th>
-                            <th style="width: 100px;">Кол-во</th>
-                            <th style="width: 50px;"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr class="{% if item.is_problem %}problem-row{% endif %}"
-                            data-item-id="{{ item.id }}"
-                            {% if item.is_problem %}onclick="openEditModal({{ item.id }}, '{{ item.final_name or item.raw_name }}', '{{ item.barcode or '' }}')" style="cursor: pointer;"{% endif %}>
-                            <td>{{ loop.index }}</td>
-                            <td>
-                                {{ item.final_name or item.raw_name }}
-                                {% if item.is_problem %}
-                                    <span class="problem-badge">требует проверки</span>
-                                {% endif %}
-                            </td>
-                            <td style="font-family: monospace; font-size: 13px; color: var(--text-muted);">
-                                {{ item.barcode or '—' }}
-                            </td>
-                            <td>
-                                {% if current_status == 'draft' %}
-                                    <input type="number" class="qty-input" value="{{ item.final_quantity }}"
-                                           min="0" onchange="updateQty({{ item.id }}, this.value)">
-                                {% else %}
-                                    {{ item.final_quantity }}
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if current_status == 'draft' %}
-                                    <button class="btn-icon" onclick="removeItem({{ item.id }}, this)" title="Удалить позицию">✕</button>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <!-- ДВЕ ТАБЛИЦЫ -->
+            <div class="tables-container">
+                <!-- Левая: Загружено (оригинал) -->
+                <div class="table-panel">
+                    <div class="table-panel-header original">Загружено</div>
+                    <table class="items-table original-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;">№</th>
+                                <th>Наименование</th>
+                                <th style="width: 100px;">Кол-во</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in items %}
+                            <tr class="{% if item.is_removed %}removed-row{% endif %}">
+                                <td>{{ loop.index }}</td>
+                                <td>{{ item.raw_name }}</td>
+                                <td>{{ item.raw_quantity or '—' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Правая: Обработано -->
+                <div class="table-panel">
+                    <div class="table-panel-header processed">Обработано</div>
+                    <table class="items-table processed-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;">№</th>
+                                <th>Наименование</th>
+                                <th style="width: 120px;">Штрих-код</th>
+                                <th style="width: 100px;">Кол-во</th>
+                                <th style="width: 50px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in items %}
+                            <tr class="{% if item.is_problem %}problem-row{% endif %} {% if item.is_removed %}removed-row{% endif %}"
+                                data-item-id="{{ item.id }}"
+                                {% if not item.is_removed %}onclick="openEditModal({{ item.id }}, '{{ item.final_name or item.raw_name }}', '{{ item.barcode or '' }}', '{{ item.raw_name }}')"{% endif %}>
+                                <td>{{ loop.index }}</td>
+                                <td>
+                                    {{ item.final_name or item.raw_name }}
+                                    {% if item.is_problem and not item.is_removed %}
+                                        {% if item.is_duplicate %}
+                                            <span class="problem-badge">встречается повторно</span>
+                                        {% elif item.is_zero_qty %}
+                                            <span class="problem-badge">не указано количество</span>
+                                        {% else %}
+                                            <span class="problem-badge">требует проверки</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </td>
+                                <td style="font-family: monospace; font-size: 13px; color: var(--text-muted);">
+                                    {{ item.barcode or '—' }}
+                                </td>
+                                <td>
+                                    {% if current_status == 'draft' and not item.is_removed %}
+                                        <input type="number" class="qty-input" value="{{ item.final_quantity }}"
+                                               min="0" onchange="updateQty({{ item.id }}, this.value)" onclick="event.stopPropagation()">
+                                    {% else %}
+                                        {{ item.final_quantity }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if current_status == 'draft' and not item.is_removed %}
+                                        <button class="btn-icon" onclick="event.stopPropagation(); removeItem({{ item.id }}, this)" title="Удалить позицию">✕</button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <div class="actions">
@@ -331,29 +306,17 @@
                 </div>
             </div>
         </main>
-
-        <aside class="sidebar-right">
-            <div style="font-size: 16px; font-weight: 600;">Мои клиенты</div>
-            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">{{ clients|length }} активных клиентов</div>
-            <div class="client-list">
-                {% for c in clients %}
-                <a href="/clients" class="client-item">
-                    <div class="client-avatar">{{ c.name[:2]|upper }}</div>
-                    <div class="client-info">
-                        <div class="client-name">{{ c.name }}</div>
-                        <div class="client-contact">{{ c.address or 'Адрес не указан' }}</div>
-                    </div>
-                </a>
-                {% endfor %}
-            </div>
-            <a href="/clients" class="btn-add">+ Добавить клиента</a>
-        </aside>
     </div>
 
     <!-- Модальное окно -->
     <div id="edit-modal" class="modal-overlay">
         <div class="modal-content">
             <h3 style="margin-bottom: 20px; font-size: 18px; font-weight: 600;">Редактировать позицию</h3>
+
+            <div style="margin-bottom: 20px; padding: 12px; background: #fef3c7; border-radius: 8px; border-left: 3px solid #f59e0b;">
+                <div style="font-size: 11px; color: #92400e; font-weight: 600; margin-bottom: 4px;">Исходное название из файла:</div>
+                <div id="modal-raw-name" style="font-size: 13px; color: #78350f; font-style: italic;"></div>
+            </div>
 
             <div id="modal-error" style="color: #dc2626; font-size: 13px; margin-bottom: 15px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px;"></div>
 
@@ -367,7 +330,6 @@
                 <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Поиск в каталоге</label>
                 <input type="text" id="modal-search-input" placeholder="Начните вводить для поиска..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; margin-bottom: 8px;">
                 <select id="modal-search" size="8" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; font-family: monospace;">
-                    <!-- Заполняется через JavaScript -->
                 </select>
             </div>
 
@@ -384,15 +346,12 @@
 
         fetch('/api/catalog')
             .then(res => res.json())
-            .then(data => {
-                catalogProducts = data;
-            });
+            .then(data => { catalogProducts = data; });
 
         function populateCatalogSelect(filter = '') {
             const select = document.getElementById('modal-search');
             select.innerHTML = '';
             const lowerFilter = filter.toLowerCase();
-
             catalogProducts.forEach(p => {
                 if (p.name.toLowerCase().includes(lowerFilter) || p.barcode.includes(filter)) {
                     const opt = document.createElement('option');
@@ -406,14 +365,15 @@
 
         let currentItemId = null;
 
-        function openEditModal(itemId, name, barcode) {
+        function openEditModal(itemId, name, barcode, rawName) {
             currentItemId = itemId;
             currentBarcode = barcode || '';
             document.getElementById('modal-error').style.display = 'none';
+            document.getElementById('modal-raw-name').textContent = rawName || name;
             document.getElementById('modal-name').value = name;
             document.getElementById('modal-search-input').value = '';
             document.getElementById('edit-modal').classList.add('active');
-            populateCatalogSelect(''); // Показываем полный список при открытии
+            populateCatalogSelect('');
             setTimeout(() => document.getElementById('modal-search-input').focus(), 100);
         }
 
@@ -422,12 +382,10 @@
             currentItemId = null;
         }
 
-        // Фильтрация списка при вводе текста
         document.getElementById('modal-search-input').addEventListener('input', function() {
             populateCatalogSelect(this.value);
         });
 
-        // При выборе из списка подставляем название
         document.getElementById('modal-search').addEventListener('change', function() {
             const selectedBarcode = this.value;
             const product = catalogProducts.find(p => p.barcode === selectedBarcode);
@@ -440,7 +398,6 @@
         async function saveItem() {
             const name = document.getElementById('modal-name').value;
             const barcode = document.getElementById('modal-search').value;
-
             const errDiv = document.getElementById('modal-error');
             errDiv.style.display = 'none';
 
@@ -479,7 +436,15 @@
 
         async function removeItem(itemId, btn) {
             const res = await fetch(`/api/items/${itemId}/remove`, {method: 'POST'});
-            if (res.ok) btn.closest('tr').remove();
+            if (res.ok) {
+                const row = btn.closest('tr');
+                row.classList.add('removed-row');
+                btn.style.display = 'none';
+                // Также зачёркиваем соответствующую строку в левой таблице
+                const index = Array.from(row.parentNode.children).indexOf(row);
+                const originalRow = document.querySelectorAll('.original-table tbody tr')[index];
+                if (originalRow) originalRow.classList.add('removed-row');
+            }
         }
 
         async function sendToWarehouse() {
