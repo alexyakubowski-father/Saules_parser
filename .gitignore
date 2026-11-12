@@ -29,3 +29,8 @@ test_*.xlsx
 # OS
 .DS_Store
 Thumbs.db
+
+# База данных SQLite (локальные данные)
+data/parser.db
+data/parser.db-wal
+data/parser.db-shm

@@ -1,10 +1,15 @@
 # app.py
 import os
+import shutil
+import uuid
+from pathlib import Path
+
 from flask import Flask, render_template, request, redirect, url_for, jsonify, session
-from werkzeug.utils import secure_filename
 
 from parser_core import process_file
+from paths import TMP_DIR, ARCHIVE_DIR, ensure_dirs
 from db import (
+    init_db, attach_order_file,
     save_order_items, get_all_clients,
     create_order, get_connection,
     get_orders_by_status, get_order_counts, get_order_details,
@@ -16,13 +21,24 @@ from identifier import load_json, PRODUCTS_FILE
 app = Flask(__name__)
 app.secret_key = 'saules-manager-2026-secret-key'
 
-UPLOAD_FOLDER = 'uploads'
 ALLOWED_EXTENSIONS = {'xlsx', 'xls', 'csv'}
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+ensure_dirs()
+init_db()
+
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def _client_id_or_none(value):
+    if value in (None, '', 'new'):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
 
 def excel_col_to_number(col_str: str):
     """Конвертирует буквенное обозначение колонки Excel в число. A=1, B=2, AA=27..."""
@@ -38,6 +54,7 @@ def excel_col_to_number(col_str: str):
         result = result * 26 + (ord(char) - ord('A') + 1)
     return result
 
+
 @app.route('/')
 def index():
     clients = get_all_clients()
@@ -46,7 +63,6 @@ def index():
                            clients=clients,
                            order_counts=order_counts)
 
-@app.route('/upload', methods=['POST'])
 
 @app.route('/upload', methods=['POST'])
 def upload_file():
@@ -58,50 +74,53 @@ def upload_file():
 
     # Сценарий 1: Ручное заполнение (файл не загружен)
     if manual_entry:
-        order_id, order_number = create_order(client_id, 'manual', ship_date, address, note)
+        order_id, order_number = create_order(client_id, None, ship_date, address, note)
         return redirect(url_for('order_detail', order_id=order_id))
 
     # Сценарий 2: Загрузка файла
     if 'file' not in request.files:
-        return redirect(request.url)
+        return redirect(url_for('index'))
 
     file = request.files['file']
     if file.filename == '':
-        return redirect(request.url)
+        return redirect(url_for('index'))
 
     if file and allowed_file(file.filename):
-        filename = secure_filename(file.filename)
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-        file.save(filepath)
+        original_name = file.filename
+        ext = Path(original_name).suffix.lower()
+        tmp_path = TMP_DIR / f"{uuid.uuid4().hex}{ext}"
+        file.save(tmp_path)
 
         # Читаем только заголовки для страницы разметки
         import pandas as pd
         try:
-            if filename.endswith('.csv'):
-                df = pd.read_csv(filepath, nrows=5)
+            if ext == '.csv':
+                df = pd.read_csv(tmp_path, nrows=5)
             else:
-                df = pd.read_excel(filepath, nrows=5)
+                df = pd.read_excel(tmp_path, nrows=5)
 
             columns = [str(col).strip() for col in df.columns]
 
-            # Сохраняем временные данные формы в сессию
             session['pending_order'] = {
                 'client_id': client_id,
                 'ship_date': ship_date,
                 'address': address,
                 'note': note,
-                'filename': filename,
-                'filepath': filepath
+                'filename': original_name,
+                'filepath': str(tmp_path)
             }
 
-            return render_template('map_columns.html', columns=columns, filename=filename)
+            return render_template('map_columns.html',
+                                   columns=columns,
+                                   filename=original_name)
 
         except Exception as e:
             print(f"Ошибка чтения файла для разметки: {e}")
-            os.remove(filepath)
+            Path(tmp_path).unlink(missing_ok=True)
             return "Ошибка чтения файла. Убедитесь, что это корректный Excel или CSV.", 400
 
     return redirect(url_for('index'))
+
 
 @app.route('/process_mapped', methods=['POST'])
 def process_mapped():
@@ -116,7 +135,6 @@ def process_mapped():
     if not name_idx or not qty_idx:
         return "Не выбраны обязательные столбцы", 400
 
-    # Создаем заявку
     order_id, order_number = create_order(
         pending['client_id'],
         pending['filename'],
@@ -125,10 +143,9 @@ def process_mapped():
         pending['note']
     )
 
-    # Вызываем парсер с явными индексами (1-based, как ожидает parser_core)
     results = process_file(
         pending['filepath'],
-        client_id=int(pending['client_id']) if pending['client_id'] else None,
+        client_id=_client_id_or_none(pending['client_id']),
         force_cols={
             'name': int(name_idx),
             'qty': int(qty_idx),
@@ -141,12 +158,19 @@ def process_mapped():
     else:
         print(f"Ошибка парсинга: {results}")
 
-    # Очищаем сессию и удаляем файл
-    session.pop('pending_order', None)
-    if os.path.exists(pending['filepath']):
-        os.remove(pending['filepath'])
+    # Исходный файл уходит в архив под номером заявки
+    tmp_path = Path(pending['filepath'])
+    if tmp_path.exists():
+        try:
+            archive_path = ARCHIVE_DIR / f"{order_number}{tmp_path.suffix.lower()}"
+            shutil.move(str(tmp_path), str(archive_path))
+            attach_order_file(order_id, archive_path)
+        except Exception as e:
+            print(f"Не удалось переместить файл в архив: {e}")
 
+    session.pop('pending_order', None)
     return redirect(url_for('order_detail', order_id=order_id))
+
 
 @app.route('/orders/<status>')
 def orders_by_status(status):
@@ -165,7 +189,10 @@ def orders_by_status(status):
     conn = get_connection()
     cursor = conn.cursor()
     for o in orders:
-        cursor.execute("SELECT COUNT(*) as cnt FROM order_items WHERE order_id = ? AND is_removed = 0", (o['id'],))
+        cursor.execute(
+            "SELECT COUNT(*) as cnt FROM order_items WHERE order_id = ? AND is_removed = 0",
+            (o['id'],)
+        )
         row = cursor.fetchone()
         o['items_count'] = row['cnt'] if row else 0
     conn.close()
@@ -176,6 +203,7 @@ def orders_by_status(status):
                            clients=clients,
                            order_counts=order_counts,
                            status_titles=status_titles)
+
 
 @app.route('/orders/<int:order_id>')
 def order_detail(order_id):
@@ -216,7 +244,8 @@ def order_detail(order_id):
                            clients=clients,
                            order_counts=order_counts,
                            has_issues=has_issues,
-                           current_status=order['status'])  # ← добавлено
+                           current_status=order['status'])
+
 
 @app.route('/orders/<int:order_id>/export')
 def export_order(order_id):
@@ -253,6 +282,7 @@ def export_order(order_id):
         download_name=f"Заявка_{order['number']}.xlsx"
     )
 
+
 @app.route('/api/orders/<int:order_id>/status', methods=['POST'])
 def api_change_status(order_id):
     data = request.get_json()
@@ -261,6 +291,7 @@ def api_change_status(order_id):
         change_order_status(order_id, new_status)
         return jsonify({"success": True})
     return jsonify({"success": False}), 400
+
 
 @app.route('/api/items/<int:item_id>/quantity', methods=['POST'])
 def api_update_quantity(item_id):
@@ -271,10 +302,12 @@ def api_update_quantity(item_id):
         return jsonify({"success": True})
     return jsonify({"success": False}), 400
 
+
 @app.route('/api/items/<int:item_id>/remove', methods=['POST'])
 def api_remove_item(item_id):
     delete_item(item_id)
     return jsonify({"success": True})
+
 
 @app.route('/api/items/<int:item_id>/update', methods=['POST'])
 def api_update_item(item_id):
@@ -285,17 +318,13 @@ def api_update_item(item_id):
     if not final_name:
         return jsonify({"success": False, "error": "Название обязательно"}), 400
 
-    # Валидация: проверяем, существует ли товар с таким штрих-кодом в базе
     products = load_json(PRODUCTS_FILE)
 
     if barcode:
-        # Если указан штрих-код, он должен быть в базе
         if barcode not in products:
             return jsonify({"success": False, "error": f"Товар со штрих-кодом {barcode} не найден в каталоге"}), 400
-        # Используем каноническое название из базы, игнорируя то, что ввёл пользователь
         final_name = products[barcode]['name']
     else:
-        # Если штрих-код не указан, ищем по названию
         found = False
         for bc, prod in products.items():
             if prod['name'].lower() == final_name.lower():
@@ -318,10 +347,12 @@ def api_update_item(item_id):
 
     return jsonify({"success": True})
 
+
 @app.route('/api/orders/<int:order_id>/delete', methods=['POST'])
 def api_delete_order(order_id):
     delete_order(order_id)
     return jsonify({"success": True})
+
 
 @app.route('/clients', methods=['GET', 'POST'])
 def manage_clients():
@@ -350,27 +381,7 @@ def manage_clients():
     return render_template('clients.html', clients=clients,
                            success=request.args.get('success'),
                            error=request.args.get('error'))
-    @app.route('/api/items/<int:item_id>/update', methods=['POST'])
-    def api_update_item(item_id):
-        """Обновление позиции заявки (название, штрих-код)"""
-        data = request.get_json()
-        final_name = data.get('final_name')
-        barcode = data.get('barcode')
 
-        if not final_name:
-            return jsonify({"success": False, "error": "Название обязательно"}), 400
-
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute('''
-            UPDATE order_items
-            SET final_name = ?, barcode = ?, match_method = 'manual'
-            WHERE id = ?
-        ''', (final_name, barcode, item_id))
-        conn.commit()
-        conn.close()
-
-        return jsonify({"success": True})
 
 @app.route('/api/catalog')
 def api_catalog():
@@ -379,10 +390,8 @@ def api_catalog():
     catalog = [{"barcode": bc, "name": data["name"]} for bc, data in products.items()]
     return jsonify(catalog)
 
-@app.route('/api/clients', methods=['POST'])
 
 @app.route('/api/clients', methods=['POST'])
-
 def api_create_client():
     data = request.get_json()
     name = data.get('name', '').strip()
@@ -396,6 +405,7 @@ def api_create_client():
         return jsonify({"success": True})
     else:
         return jsonify({"success": False, "error": "Клиент с таким названием уже существует"}), 400
+
 
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)
