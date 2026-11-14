@@ -7,6 +7,7 @@ from flask import Flask, render_template, request, redirect, url_for, jsonify, s
 
 from parser_core import process_file
 from file_preview import build_preview, PreviewError
+from table_reader import SUPPORTED_EXTENSIONS
 from paths import TMP_DIR, ARCHIVE_DIR, ensure_dirs
 from db import (
     init_db, attach_order_file,
@@ -23,7 +24,7 @@ from identifier import load_json, PRODUCTS_FILE
 app = Flask(__name__)
 app.secret_key = 'saules-manager-2026-secret-key'
 
-ALLOWED_EXTENSIONS = {'xlsx', 'xls', 'csv'}
+ALLOWED_EXTENSIONS = {e.lstrip('.') for e in SUPPORTED_EXTENSIONS}
 
 ensure_dirs()
 init_db()
