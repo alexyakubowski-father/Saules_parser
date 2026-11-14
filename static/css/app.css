@@ -806,7 +806,13 @@ body {
 
 /* --- раскладка по клеткам --- */
 .order-form .f-client  { grid-column: 1; grid-row: 1; }
-.order-form .f-date    { grid-column: 2; grid-row: 1; justify-self: end; width: 190px; max-width: 100%; }
+.order-form .f-date {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: stretch;
+    width: 100%;
+    max-width: 100%;
+}
 .order-form .f-address { grid-column: 1; grid-row: 2; }
 .order-form .f-note    { grid-column: 1; grid-row: 3; }
 .order-form .f-file    { grid-column: 1; grid-row: 4; }
