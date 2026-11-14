@@ -1,86 +1,71 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <title>Управление клиентами</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f9; }
-        .container { max-width: 900px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        h1, h2, h3 { color: #333; }
-        .form-group { margin-bottom: 15px; }
-        .form-group label { display: block; font-weight: bold; margin-bottom: 5px; color: #555; }
-        .form-group input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-        .help-text { font-size: 12px; color: #888; margin-top: 3px; font-style: italic; }
-        button { background-color: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
-        button:hover { background-color: #0056b3; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background-color: #f2f2f2; }
-        .alert { padding: 10px; border-radius: 4px; margin-bottom: 15px; }
-        .alert-success { background-color: #d4edda; color: #155724; }
-        .alert-error { background-color: #f8d7da; color: #721c24; }
-        a { text-decoration: none; color: #007bff; }
-        a:hover { text-decoration: underline; }
-        hr { margin: 20px 0; border: 0; border-top: 1px solid #eee; }
-    </style>
-</head>
-<body>
+{% extends "base.html" %}
+{% block title %}Управление клиентами{% endblock %}
 
-<div class="container">
-    <h1>Управление клиентами</h1>
-    <p><a href="/">← Вернуться к загрузке заявок</a></p>
+{% block content %}
+<div class="page-label">Настройки</div>
+<h1 class="page-title">Управление клиентами</h1>
 
-    {% if success == '1' %}
+{% if request.args.get('success') == '1' %}
     <div class="alert alert-success">✅ Клиент успешно добавлен!</div>
-    {% endif %}
-    {% if error == '1' %}
+{% endif %}
+{% if request.args.get('error') == '1' %}
     <div class="alert alert-error">❌ Клиент с таким названием уже существует.</div>
-    {% endif %}
-    {% if error == '2' %}
+{% endif %}
+{% if request.args.get('error') == '2' %}
     <div class="alert alert-error">❌ Не заполнены обязательные поля (Название, Наименование, Количество).</div>
-    {% endif %}
+{% endif %}
 
-    <h2>Добавить нового клиента</h2>
+<div class="card">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Добавить нового клиента</div>
+            <div class="card-subtitle">Настройте шаблон парсинга для постоянных файлов клиента</div>
+        </div>
+        <div class="required"><span class="required-star">*</span> обязательно</div>
+    </div>
+
     <form action="/clients" method="post">
-        <div class="form-group">
-            <label>Название клиента (Контрагент):</label>
-            <input type="text" name="name" required placeholder="Например: Эрнесс">
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Название клиента (Контрагент) <span class="required-star">*</span></label>
+                <input type="text" name="name" class="form-input" required placeholder="Например: Эрнесс">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Адрес по умолчанию</label>
+                <input type="text" name="address" class="form-input" placeholder="Город, улица, склад...">
+            </div>
         </div>
 
+        <hr style="border: 0; border-top: 1px solid var(--border); margin: 24px 0;">
+
+        <div class="card-subtitle" style="margin-bottom: 16px;">
+            Откройте файл клиента в Excel и укажите <strong>номер или букву столбца</strong> (например, "2" или "B").
+       6px;">
+            <label class="form-label">Столбец "Штрихкод"</label>
+            <input type="text" name="col_barcode_idx" class="form-input" placeholder="Например: B или 2">
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Можно оставить пустым, если в бланке нет штрих-кода.</div>
+        </div>
         <div class="form-group">
-            <label>Адрес по умолчанию:</label>
-            <input type="text" name="address" placeholder="Город, улица, склад...">
+            <label class="form-label">Столбец "Наименование товара" <span class="required-star">*</span></label>
+            <input type="text" name="col_name_idx" class="form-input" required placeholder="Например: C или 3">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Столбец "Количество" <span class="required-star">*</span></label>
+            <input type="text" name="col_qty_idx" class="form-input" required placeholder="Например: F или 6">
         </div>
 
-        <hr>
-        <h3>Настройка шаблона парсинга</h3>
-        <p style="color: #666; font-size: 14px;">
-            Откройте файл клиента в Excel и укажите <strong>номер или букву столбца</strong>.
-            Например, если штрих-код во втором столбце — введите "2" или "B".
-        </p>
-
-        <div class="form-group">
-            <label>Столбец "Штрихкод" (номер или буква):</label>
-            <input type="text" name="col_barcode_idx" placeholder="Например: B или 2">
-            <div class="help-text">Можно ввести букву (A, B, C...) или номер столбца (1, 2, 3...). Если в бланке клиента нет штрих-кода, оставьте это поле пустым.</div>
+        <div class="actions" style="margin-top: 32px;">
+            <button type="submit" class="btn btn-primary">Сохранить клиента</button>
         </div>
-
-        <div class="form-group">
-            <label>Столбец "Наименование товара" (номер или буква):</label>
-            <input type="text" name="col_name_idx" required placeholder="Например: C или 3">
-        </div>
-
-        <div class="form-group">
-            <label>Столбец "Количество" (номер или буква):</label>
-            <input type="text" name="col_qty_idx" required placeholder="Например: F или 6">
-        </div>
-
-        <button type="submit">Сохранить клиента</button>
     </form>
+</div>
 
-    <h2>Список клиентов</h2>
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">Список клиентов</div>
+    </div>
     {% if clients %}
-    <table>
+    <table class="client-table">
         <thead>
             <tr>
                 <th>Название</th>
@@ -94,18 +79,19 @@
             {% for c in clients %}
             <tr>
                 <td><strong>{{ c.name }}</strong></td>
-                <td>{{ c.address or '-' }}</td>
-                <td>{{ c.col_barcode_idx or '-' }}</td>
-                <td>{{ c.col_name_idx or '-' }}</td>
-                <td>{{ c.col_qty_idx or '-' }}</td>
+                <td>{{ c.address or '—' }}</td>
+                <td>{{ c.col_barcode_idx or '—' }}</td>
+                <td>{{ c.col_name_idx or '—' }}</td>
+                <td>{{ c.col_qty_idx or '—' }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     {% else %}
-    <p>Список клиентов пуст.</p>
+    <div class="empty-state">
+        <div class="empty-state-icon">👥</div>
+        <div class="empty-state-text">Список клиентов пуст</div>
+    </div>
     {% endif %}
 </div>
-
-</body>
-</html>
+{% endblock %}

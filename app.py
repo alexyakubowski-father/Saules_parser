@@ -10,11 +10,12 @@ from file_preview import build_preview, PreviewError
 from paths import TMP_DIR, ARCHIVE_DIR, ensure_dirs
 from db import (
     init_db, attach_order_file,
-    save_order_items, get_all_clients,
+    save_order_items, get_all_clients, create_client,
     create_order, get_connection,
     get_orders_by_status, get_order_counts, get_order_details,
     change_order_status, update_item_quantity, update_item_details,
-    remove_item, restore_item, add_manual_item, check_order_readiness,
+    remove_item, restore_item, delete_item,
+    add_manual_item, check_order_readiness,
     delete_order
 )
 from identifier import load_json, PRODUCTS_FILE
@@ -86,6 +87,133 @@ def excel_col_to_number(col_str: str):
         result = result * 26 + (ord(char) - ord('A') + 1)
     return result
 
+TRUSTED_MATCH_METHODS = {'barcode', 'name_exact', 'manual'}
+EDITABLE_STATUS = 'draft'
+
+
+def _decorate_items(items):
+    """Флаги проблем. Удалённые позиции в проверках не участвуют."""
+    active = [i for i in items if not i['is_removed']]
+    barcode_counts = {}
+    for item in active:
+        bc = item.get('barcode')
+        if bc:
+            barcode_counts[bc] = barcode_counts.get(bc, 0) + 1
+
+    for item in items:
+        item['is_problem'] = False
+        item['is_duplicate'] = False
+        item['is_zero_qty'] = False
+        item['is_qty_note'] = False
+        item['is_unrecognized'] = False
+
+        if item['is_removed']:
+            continue
+
+        if item.get('final_quantity', 0) == 0:
+            item['is_problem'] = True
+            item['is_zero_qty'] = True
+        if item.get('qty_note'):
+            item['is_problem'] = True
+            item['is_qty_note'] = True
+        if item.get('match_method') not in TRUSTED_MATCH_METHODS:
+            item['is_problem'] = True
+            item['is_unrecognized'] = True
+        bc = item.get('barcode')
+        if bc and barcode_counts.get(bc, 0) > 1:
+            item['is_problem'] = True
+            item['is_duplicate'] = True
+    return items
+
+
+def _order_state(order_id):
+    """Единое состояние заявки для страницы и для всех API-ответов."""
+    order, items = get_order_details(order_id)
+    if not order:
+        return None
+
+    _decorate_items(items)
+    is_ready, issues = check_order_readiness(order_id)
+    is_draft = order['status'] == EDITABLE_STATUS
+    visible = items if is_draft else [i for i in items if not i['is_removed']]
+    counted = [i for i in items if not i['is_removed'] and i.get('final_quantity', 0) > 0]
+
+    return {
+        'status': order['status'],
+        'is_draft': is_draft,
+        'show_source': is_draft and bool(order.get('source_file')),
+        'has_issues': not is_ready,
+        'issues': issues,
+        'positions': len(counted),
+        'units': sum(i['final_quantity'] for i in counted),
+        'items': [{
+            'id': i['id'],
+            'raw_name': i.get('raw_name') or '',
+            'raw_quantity': i.get('raw_quantity') or '',
+            'raw_barcode': i.get('raw_barcode') or '',
+            'final_name': i.get('final_name') or i.get('raw_name') or '',
+            'barcode': i.get('barcode') or '',
+            'final_quantity': i.get('final_quantity', 0),
+            'qty_note': i.get('qty_note') or '',
+            'match_method': i.get('match_method') or '',
+            'is_removed': bool(i['is_removed']),
+            'is_problem': i['is_problem'],
+            'is_duplicate': i['is_duplicate'],
+            'is_zero_qty': i['is_zero_qty'],
+            'is_qty_note': i['is_qty_note'],
+            'is_unrecognized': i['is_unrecognized'],
+        } for i in visible],
+    }
+
+
+def _state_response(order_id, extra=None):
+    state = _order_state(order_id)
+    if state is None:
+        return jsonify({'success': False, 'error': 'Заявка не найдена'}), 404
+    payload = {'success': True, 'state': state}
+    if extra:
+        payload.update(extra)
+    return jsonify(payload)
+
+
+def _order_editable_guard(order_id):
+    order, _ = get_order_details(order_id)
+    if not order:
+        return jsonify({'success': False, 'error': 'Заявка не найдена'}), 404
+    if order['status'] != EDITABLE_STATUS:
+        return jsonify({'success': False,
+                        'error': 'Заявка передана на склад — правки запрещены'}), 409
+    return None
+
+
+def _item_editable_guard(item_id):
+    """Правки позиции разрешены только в черновике."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            """SELECT o.id AS order_id, o.status AS status
+               FROM order_items i JOIN orders o ON o.id = i.order_id
+               WHERE i.id = ?""",
+            (item_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None, (jsonify({'success': False, 'error': 'Позиция не найдена'}), 404)
+    if row['status'] != EDITABLE_STATUS:
+        return None, (jsonify({'success': False,
+                               'error': 'Заявка передана на склад — правки запрещены'}), 409)
+    return row['order_id'], None
+
+
+def _clear_qty_note(item_id):
+    """Ручная правка количества снимает пометку парсера."""
+    conn = get_connection()
+    try:
+        conn.execute("UPDATE order_items SET qty_note = NULL WHERE id = ?", (item_id,))
+        conn.commit()
+    finally:
+        conn.close()
 
 @app.route('/')
 def index():
@@ -94,6 +222,47 @@ def index():
     return render_template('index.html',
                            clients=clients,
                            order_counts=order_counts)
+
+
+@app.route('/api/clients/<int:client_id>/addresses')
+def api_client_addresses(client_id):
+    """Адреса клиента: из карточки + последние из истории заявок (ветка H)."""
+    conn = get_connection()
+    try:
+        client = conn.execute(
+            "SELECT address FROM clients WHERE id = ?", (client_id,)
+        ).fetchone()
+        if not client:
+            return jsonify({"error": "Клиент не найден"}), 404
+
+        rows = conn.execute(
+            """SELECT address, MAX(created_at) AS last_used, COUNT(*) AS uses
+               FROM orders
+               WHERE client_id = ? AND address IS NOT NULL AND TRIM(address) <> ''
+               GROUP BY address
+               ORDER BY last_used DESC
+               LIMIT 8""",
+            (client_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+
+    result = []
+    seen = set()
+
+    default_address = (client['address'] or '').strip()
+    if default_address:
+        result.append({'address': default_address, 'source': 'default'})
+        seen.add(default_address.lower())
+
+    for row in rows:
+        value = (row['address'] or '').strip()
+        if not value or value.lower() in seen:
+            continue
+        seen.add(value.lower())
+        result.append({'address': value, 'source': 'history', 'uses': row['uses']})
+
+    return jsonify({'addresses': result})
 
 
 @app.route('/upload', methods=['POST'])
@@ -278,67 +447,25 @@ def orders_by_status(status):
 
 @app.route('/orders/<int:order_id>')
 def order_detail(order_id):
-    order, items = get_order_details(order_id)
+    order, _ = get_order_details(order_id)
     if not order:
         return "Заявка не найдена", 404
 
-    clients = get_all_clients()
-    order_counts = get_order_counts()
-
-    # Проверка готовности (без удалённых)
-    is_ready, issues = check_order_readiness(order_id)
-
-    # Группировка дубликатов по ШК (без удалённых)
-    active_items = [i for i in items if not i['is_removed']]
-    barcode_counts = {}
-    for item in active_items:
-        bc = item.get('barcode')
-        if bc:
-            barcode_counts[bc] = barcode_counts.get(bc, 0) + 1
-
-    for item in items:
-        item['is_problem'] = False
-        item['is_duplicate'] = False
-        item['is_zero_qty'] = False
-        item['is_qty_note'] = False
-        item['is_unrecognized'] = False
-
-        if item['is_removed']:
-            continue
-
-        # Количество
-        if item.get('final_quantity', 0) == 0:
-            item['is_problem'] = True
-            item['is_zero_qty'] = True
-
-        # qty_note
-        if item.get('qty_note'):
-            item['is_problem'] = True
-            item['is_qty_note'] = True
-
-        # Метод сопоставления
-        trusted = {'barcode', 'name_exact', 'manual'}
-        if item.get('match_method') not in trusted:
-            item['is_problem'] = True
-            item['is_unrecognized'] = True
-
-        # Дубликаты по ШК
-        bc = item.get('barcode')
-        if bc and barcode_counts.get(bc, 0) > 1:
-            item['is_problem'] = True
-            item['is_duplicate'] = True
-
-    has_issues = not is_ready
+    state = _order_state(order_id)
 
     return render_template('order_detail.html',
                            order=order,
-                           items=items,
-                           clients=clients,
-                           order_counts=order_counts,
-                           has_issues=has_issues,
-                           issues=issues,
+                           items=state['items'],
+                           initial_state=state,
+                           clients=get_all_clients(),
+                           order_counts=get_order_counts(),
+                           has_issues=state['has_issues'],
+                           issues=state['issues'],
+                           show_source=state['show_source'],
+                           is_draft=state['is_draft'],
+                           positions=state['positions'],
+                           units=state['units'],
                            current_status=order['status'])
-
 
 @app.route('/orders/<int:order_id>/export')
 def export_order(order_id):
@@ -403,10 +530,9 @@ def export_order(order_id):
 
 @app.route('/api/orders/<int:order_id>/status', methods=['POST'])
 def api_change_status(order_id):
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     new_status = data.get('status')
 
-    # Белый список статусов
     allowed_statuses = {'draft', 'warehouse', 'assembly', 'ready', 'shipped'}
     if new_status not in allowed_statuses:
         return jsonify({"success": False, "error": "Недопустимый статус"}), 400
@@ -418,98 +544,113 @@ def api_change_status(order_id):
     if order['status'] == 'draft' and new_status == 'warehouse':
         is_ready, issues = check_order_readiness(order_id)
         if not is_ready:
-            return jsonify({
-                "success": False,
-                "error": "Заявка не готова к отправке",
-                "issues": issues
-            }), 400
+            return jsonify({"success": False,
+                            "error": "Заявка не готова к отправке",
+                            "issues": issues}), 400
 
     change_order_status(order_id, new_status)
-    return jsonify({"success": True})
+    return _state_response(order_id)
 
 
 @app.route('/api/items/<int:item_id>/quantity', methods=['POST'])
 def api_update_quantity(item_id):
-    data = request.get_json()
-    new_qty = data.get('quantity')
-    if new_qty is not None:
-        try:
-            qty_int = int(new_qty)
-            if qty_int < 0:
-                return jsonify({"success": False, "error": "Количество не может быть отрицательным"}), 400
-            update_item_quantity(item_id, qty_int)
-            return jsonify({"success": True})
-        except (ValueError, TypeError):
-            return jsonify({"success": False, "error": "Некорректное количество"}), 400
-    return jsonify({"success": False}), 400
+    order_id, error = _item_editable_guard(item_id)
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    try:
+        qty_int = int(data.get('quantity'))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "Некорректное количество"}), 400
+    if qty_int < 0:
+        return jsonify({"success": False,
+                        "error": "Количество не может быть отрицательным"}), 400
+
+    update_item_quantity(item_id, qty_int)
+    _clear_qty_note(item_id)
+    return _state_response(order_id)
 
 
 @app.route('/api/items/<int:item_id>/remove', methods=['POST'])
 def api_remove_item(item_id):
+    order_id, error = _item_editable_guard(item_id)
+    if error:
+        return error
     remove_item(item_id)
-    return jsonify({"success": True})
+    return _state_response(order_id)
 
 
 @app.route('/api/items/<int:item_id>/restore', methods=['POST'])
 def api_restore_item(item_id):
+    order_id, error = _item_editable_guard(item_id)
+    if error:
+        return error
     restore_item(item_id)
-    return jsonify({"success": True})
+    return _state_response(order_id)
 
 
 @app.route('/api/items/<int:item_id>/update', methods=['POST'])
 def api_update_item(item_id):
-    data = request.get_json()
-    final_name = data.get('final_name')
-    barcode = data.get('barcode')
+    order_id, error = _item_editable_guard(item_id)
+    if error:
+        return error
 
-    if not final_name:
-        return jsonify({"success": False, "error": "Название обязательно"}), 400
+    data = request.get_json(silent=True) or {}
+    barcode = (data.get('barcode') or '').strip()
+    final_name = (data.get('final_name') or '').strip()
 
     products = load_json(PRODUCTS_FILE)
-
     if barcode:
         if barcode not in products:
-            return jsonify({"success": False, "error": f"Товар со штрих-кодом {barcode} не найден в каталоге"}), 400
+            return jsonify({"success": False,
+                            "error": f"Товар со штрих-кодом {barcode} не найден в каталоге"}), 400
         final_name = products[barcode]['name']
     else:
-        found = False
         for bc, prod in products.items():
             if prod['name'].lower() == final_name.lower():
-                barcode = bc
-                final_name = prod['name']
-                found = True
+                barcode, final_name = bc, prod['name']
                 break
-        if not found:
-            return jsonify({"success": False, "error": "Товар не найден в каталоге. Выберите из списка."}), 400
+        else:
+            return jsonify({"success": False,
+                            "error": "Выберите товар из списка"}), 400
 
     update_item_details(item_id, final_name, barcode, 'manual')
-    return jsonify({"success": True})
+    return _state_response(order_id)
 
 
 @app.route('/api/orders/<int:order_id>/add-item', methods=['POST'])
 def api_add_item(order_id):
-    data = request.get_json()
-    raw_name = data.get('raw_name', '').strip()
-    barcode = data.get('barcode', '').strip()
-    final_name = data.get('final_name', '').strip()
-    quantity = data.get('quantity', 0)
+    error = _order_editable_guard(order_id)
+    if error:
+        return error
 
-    if not final_name:
-        return jsonify({"success": False, "error": "Название обязательно"}), 400
+    data = request.get_json(silent=True) or {}
+    barcode = (data.get('barcode') or '').strip()
+    final_name = (data.get('final_name') or '').strip()
+
+    products = load_json(PRODUCTS_FILE)
+    if barcode not in products:
+        return jsonify({"success": False, "error": "Выберите товар из списка"}), 400
+    final_name = products[barcode]['name']
 
     try:
-        quantity = int(quantity)
-        if quantity < 0:
-            return jsonify({"success": False, "error": "Количество не может быть отрицательным"}), 400
-    except (ValueError, TypeError):
+        quantity = int(data.get('quantity', 0))
+    except (TypeError, ValueError):
         return jsonify({"success": False, "error": "Некорректное количество"}), 400
+    if quantity < 0:
+        return jsonify({"success": False,
+                        "error": "Количество не может быть отрицательным"}), 400
 
-    item_id = add_manual_item(order_id, raw_name or final_name, barcode, final_name, quantity)
-    return jsonify({"success": True, "item_id": item_id})
+    item_id = add_manual_item(order_id, final_name, barcode, final_name, quantity)
+    return _state_response(order_id, {'item_id': item_id})
 
 
 @app.route('/api/orders/<int:order_id>/delete', methods=['POST'])
 def api_delete_order(order_id):
+    error = _order_editable_guard(order_id)
+    if error:
+        return error
     delete_order(order_id)
     return jsonify({"success": True})
 
@@ -550,22 +691,75 @@ def api_catalog():
     catalog = [{"barcode": bc, "name": data["name"]} for bc, data in products.items()]
     return jsonify(catalog)
 
+@app.route('/api/clients/<int:client_id>', methods=['GET'])
+def api_get_client(client_id):
+    """Возвращает данные клиента для автозаполнения адреса (ветка H)"""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT name, address FROM clients WHERE id = ?", (client_id,)
+        ).fetchone()
+        if row:
+            return jsonify({"name": row['name'], "address": row['address'] or ""})
+        return jsonify({"error": "Клиент не найден"}), 404
+    finally:
+        conn.close()
 
 @app.route('/api/clients', methods=['POST'])
 def api_create_client():
-    data = request.get_json()
-    name = data.get('name', '').strip()
-    address = data.get('address', '').strip()
+    """Создаёт клиента и возвращает его id, чтобы форма не перезагружалась."""
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    address = (data.get('address') or '').strip()
 
     if not name:
         return jsonify({"success": False, "error": "Название клиента обязательно"}), 400
 
-    success = create_client(name, address, None, None, None)
-    if success:
-        return jsonify({"success": True})
-    else:
-        return jsonify({"success": False, "error": "Клиент с таким названием уже существует"}), 400
+    # Сравнение с учётом регистра и пробелов (SQLite NOCASE не работает с кириллицей)
+    conn = get_connection()
+    try:
+        rows = conn.execute("SELECT id, name, address FROM clients").fetchall()
+    finally:
+        conn.close()
 
+    existing = next((r for r in rows if (r['name'] or '').strip().lower() == name.lower()), None)
+    if existing:
+        return jsonify({
+            "success": False,
+            "error": f"Клиент «{existing['name']}» уже есть в списке",
+            "existing": {
+                "id": existing['id'],
+                "name": existing['name'],
+                "address": existing['address'] or ""
+            }
+        }), 409
+
+    try:
+        created = create_client(name, address, None, None, None)
+    except Exception as e:
+        print(f"Ошибка создания клиента: {e}")
+        return jsonify({"success": False, "error": f"Ошибка базы: {e}"}), 500
+
+    if not created:
+        return jsonify({"success": False,
+                        "error": "Клиент с таким названием уже существует"}), 409
+
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT id, name, address FROM clients WHERE name = ?", (name,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not row:
+        return jsonify({"success": False,
+                        "error": "Клиент сохранён, но не найден в базе"}), 500
+
+    return jsonify({
+        "success": True,
+        "client": {"id": row['id'], "name": row['name'], "address": row['address'] or ""}
+    })
 
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)

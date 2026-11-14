@@ -1,558 +1,511 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Заявка №{{ order.number }}</title>
-<style>
-:root {
-    --primary: #059669;
-    --primary-hover: #047857;
-    --bg-body: #f9fafb;
-    --bg-card: #ffffff;
-    --text-main: #111827;
-    --text-muted: #6b7280;
-    --border: #e5e7eb;
-    --warning: #f59e0b;
-    --warning-bg: #fef3c7;
-    --danger: #ef4444;
-}
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-body); color: var(--text-main); }
-.topbar {
-    background: var(--bg-card);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 24px;
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    height: 64px;
-}
-.topbar-brand { text-decoration: none; color: inherit; transition: opacity 0.15s; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-left: 16px; }
-.topbar-brand:hover { opacity: 0.8; }
-.topbar-logo-center { display: flex; align-items: center; justify-content: center; }
-.topbar-user { display: flex; align-items: center; gap: 16px; font-size: 14px; justify-self: end; }
-.user-avatar { width: 32px; height: 32px; background: #d1fae5; color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; }
-.btn-logout { padding: 6px 12px; background: white; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: var(--text-muted); font-size: 13px; transition: all 0.15s; }
-.btn-logout:hover { background: #f9fafb; color: var(--text-main); }
-.layout { display: flex; height: calc(100vh - 64px); }
-.sidebar-left { width: 260px; background: var(--bg-card); border-right: 1px solid var(--border); padding: 24px 0; display: flex; flex-direction: column; }
-.sidebar-header { padding: 0 24px 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
-.sidebar-title { font-weight: 600; font-size: 14px; }
-.sidebar-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.nav-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; text-decoration: none; color: var(--text-main); font-size: 14px; border-left: 3px solid transparent; transition: all 0.2s; }
-.nav-item:hover { background: #f3f4f6; }
-.nav-item.active { background: #ecfdf5; border-left-color: var(--primary); color: var(--primary); font-weight: 500; }
-.nav-count { background: #f3f4f6; padding: 2px 8px; border-radius: 12px; font-size: 12px; color: var(--text-muted); }
-.main-content { flex: 1; padding: 32px 40px; overflow-y: auto; }
-.page-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
-.page-label::before { content: ''; width: 6px; height: 6px; background: var(--primary); border-radius: 50%; }
-.order-header { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
-.order-info h2 { font-size: 14px; color: var(--text-muted); font-weight: 500; margin-bottom: 12px; }
-.order-info-row { display: flex; margin-bottom: 8px; font-size: 14px; }
-.order-info-label { width: 140px; color: var(--text-muted); }
-.order-info-value { font-weight: 500; }
-.order-number-block { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; }
-.order-number-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-.order-number { font-size: 36px; font-weight: 700; color: var(--primary); font-family: 'Courier New', monospace; letter-spacing: 1px; }
-.warning-banner { background: var(--warning-bg); border: 1px solid #fcd34d; border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; font-size: 14px; color: #92400e; }
-.warning-banner::before { content: '⚠️'; font-size: 18px; }
-.tables-container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
-.table-panel { background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-.table-panel-header { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid var(--border); }
-.table-panel-header.original { color: var(--text-muted); }
-.table-panel-header.processed { color: var(--primary); }
-.items-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.items-table th { text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border); }
-.items-table td { padding: 12px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
-.original-table td { color: var(--text-muted); font-size: 13px; }
-.original-table tr { transition: background 0.15s; }
-.original-table tr.removed-row { text-decoration: line-through; opacity: 0.5; }
-.processed-table tr { cursor: pointer; transition: background 0.15s; }
-.processed-table tr:hover { background: #f0fdf4; }
-.processed-table tr.problem-row { background: #fef3c7; }
-.processed-table tr.problem-row:hover { background: #fde68a; }
-.processed-table tr.removed-row { text-decoration: line-through; color: var(--text-muted); opacity: 0.6; }
-.qty-input { width: 70px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; text-align: center; }
-.qty-input:focus { outline: none; border-color: var(--primary); }
-.btn-icon { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 18px; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
-.btn-icon:hover { color: var(--danger); background: #fee2e2; }
-.btn-restore { color: var(--primary); }
-.btn-restore:hover { color: var(--primary-hover); background: #d1fae5; }
-.problem-badge { display: inline-block; font-size: 10px; color: #92400e; background: #fde68a; padding: 2px 6px; border-radius: 4px; margin-left: 8px; font-weight: 500; }
-.actions { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; }
-.actions-left { display: flex; gap: 12px; }
-.actions-right { display: flex; gap: 12px; }
-.btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; transition: all 0.2s; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
-.btn-secondary { background: white; border: 1px solid var(--border); color: var(--text-main); }
-.btn-secondary:hover { background: #f9fafb; }
-.btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-primary { background: var(--primary); color: white; }
-.btn-primary:hover { background: var(--primary-hover); }
-.btn-danger { background: white; border: 1px solid var(--danger); color: var(--danger); }
-.btn-danger:hover { background: #fee2e2; }
-.modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
-.modal-overlay.active { display: flex; }
-.modal-content { background: white; border-radius: 12px; padding: 32px; max-width: 600px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
-@media print {
-    .topbar, .sidebar-left, .actions, .btn-icon, .warning-banner { display: none !important; }
-    .layout { display: block; height: auto; }
-    .main-content { padding: 0; overflow: visible; }
-    .order-header { box-shadow: none; border: 1px solid #ddd; }
-    .table-panel { box-shadow: none; border: 1px solid #ddd; }
-    .processed-table tr.problem-row { background: white !important; }
-    .problem-badge { display: none; }
-    body { background: white; }
-}
-</style>
-</head>
-<body>
-<header class="topbar">
-    <a href="/" class="topbar-brand">
-        <div style="font-weight: 700; font-size: 18px; color: var(--primary); line-height: 1.2;">Менеджер заявок</div>
-        <div style="font-weight: 400; color: var(--text-muted); font-size: 12px; line-height: 1.2;">Рабочее пространство</div>
-    </a>
-    <div class="topbar-logo-center">
-        <img src="/static/logo.png" alt="AROMA'Saules" style="height: 40px;">
-    </div>
-    <div class="topbar-user">
-        <div style="text-align: right;">
-            <div style="font-weight: 500;">Менеджер</div>
-            <div style="font-size: 12px; color: var(--text-muted);">Saules</div>
+{% extends "base.html" %}
+{% block title %}Заявка №{{ order.number }}{% endblock %}
+
+{% block content %}
+<div class="page-label">Заявка №{{ order.number }}</div>
+
+<div class="order-header">
+    <div class="order-info">
+        <h2>Данные заявки</h2>
+        <div class="order-info-row">
+            <div class="order-info-label">Контрагент:</div>
+            <div class="order-info-value">{{ order.client_name or '—' }}</div>
         </div>
-        <div class="user-avatar">М</div>
-        <a href="/logout" class="btn-logout">Выйти</a>
-    </div>
-</header>
-<div class="layout">
-    <aside class="sidebar-left">
-        <div class="sidebar-header">
-            <div class="sidebar-title">Заявки</div>
-            <div class="sidebar-subtitle">Рабочий список</div>
+        <div class="order-info-row">
+            <div class="order-info-label">Дата отгрузки:</div>
+            <div class="order-info-value">{{ order.ship_date or '—' }}</div>
         </div>
-        <a href="/" class="nav-item">
-            <span>← Новая заявка</span>
-        </a>
-        <a href="/orders/draft" class="nav-item {% if current_status == 'draft' %}active{% endif %}">
-            <span>Черновик</span>
-            <span class="nav-count">{{ order_counts.get('draft', 0) }}</span>
-        </a>
-        <a href="/orders/warehouse" class="nav-item {% if current_status == 'warehouse' %}active{% endif %}">
-            <span>Отправлено на склад</span>
-            <span class="nav-count">{{ order_counts.get('warehouse', 0) }}</span>
-        </a>
-        <a href="/orders/assembly" class="nav-item {% if current_status == 'assembly' %}active{% endif %}">
-            <span>На сборке</span>
-            <span class="nav-count">{{ order_counts.get('assembly', 0) }}</span>
-        </a>
-        <a href="/orders/ready" class="nav-item {% if current_status == 'ready' %}active{% endif %}">
-            <span>Скомплектовано</span>
-            <span class="nav-count">{{ order_counts.get('ready', 0) }}</span>
-        </a>
-        <a href="/orders/shipped" class="nav-item {% if current_status == 'shipped' %}active{% endif %}">
-            <span>Отгружено</span>
-            <span class="nav-count">{{ order_counts.get('shipped', 0) }}</span>
-        </a>
-    </aside>
-    <main class="main-content">
-        <div class="page-label">Заявка №{{ order.number }}</div>
-        <div class="order-header">
-            <div class="order-info">
-                <h2>Данные заявки</h2>
-                <div class="order-info-row">
-                    <div class="order-info-label">Контрагент:</div>
-                    <div class="order-info-value">{{ order.client_name or '—' }}</div>
-                </div>
-                <div class="order-info-row">
-                    <div class="order-info-label">Дата отгрузки:</div>
-                    <div class="order-info-value">{{ order.ship_date or '—' }}</div>
-                </div>
-                <div class="order-info-row">
-                    <div class="order-info-label">Адрес:</div>
-                    <div class="order-info-value">{{ order.address or '—' }}</div>
-                </div>
-                {% if order.note %}
-                <div class="order-info-row">
-                    <div class="order-info-label">Примечание:</div>
-                    <div class="order-info-value">{{ order.note }}</div>
-                </div>
-                {% endif %}
-            </div>
-            <div class="order-number-block">
-                <div class="order-number-label">Номер заявки</div>
-                <div class="order-number">{{ order.number }}</div>
-            </div>
+        <div class="order-info-row">
+            <div class="order-info-label">Адрес:</div>
+            <div class="order-info-value">{{ order.address or '—' }}</div>
         </div>
-        {% if has_issues %}
-        <div class="warning-banner">
-            Есть позиции, требующие ручной настройки
+        {% if order.source_file %}
+        <div class="order-info-row">
+            <div class="order-info-label">Исходный файл:</div>
+            <div class="order-info-value">{{ order.source_file }}</div>
         </div>
         {% endif %}
-        <div class="tables-container">
-            <div class="table-panel">
-                <div class="table-panel-header original">Загружено</div>
-                <table class="items-table original-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 50px;">№</th>
-                            <th>Наименование</th>
-                            <th style="width: 100px;">Кол-во</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr class="{% if item.is_removed %}removed-row{% endif %}">
-                            <td>{{ loop.index }}</td>
-                            <td>{{ item.raw_name }}</td>
-                            <td>{{ item.raw_quantity or '—' }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <div class="table-panel">
-                <div class="table-panel-header processed">
-                    Обработано
-                    {% if current_status == 'draft' %}
-                    <button class="btn btn-secondary" style="float: right; padding: 6px 12px; font-size: 12px;" onclick="openAddModal()">+ Добавить позицию</button>
-                    {% endif %}
-                </div>
-                <table class="items-table processed-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 50px;">№</th>
-                            <th>Наименование</th>
-                            <th style="width: 120px;">Штрих-код</th>
-                            <th style="width: 100px;">Кол-во</th>
-                            <th style="width: 50px;"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr class="{% if item.is_problem %}problem-row{% endif %} {% if item.is_removed %}removed-row{% endif %}"
-                            data-item-id="{{ item.id }}"
-                            data-item-name="{{ item.final_name or item.raw_name }}"
-                            data-item-barcode="{{ item.barcode or '' }}"
-                            data-raw-name="{{ item.raw_name }}">
-                            <td>{{ loop.index }}</td>
-                            <td>
-                                {{ item.final_name or item.raw_name }}
-                                {% if item.is_problem and not item.is_removed %}
-                                    {% if item.is_duplicate %}
-                                        <span class="problem-badge">дубликат</span>
-                                    {% elif item.is_zero_qty %}
-                                        <span class="problem-badge">не указано количество</span>
-                                    {% elif item.is_qty_note %}
-                                        <span class="problem-badge">{{ item.qty_note }}</span>
-                                    {% elif item.is_unrecognized %}
-                                        <span class="problem-badge">требует проверки</span>
-                                    {% endif %}
-                                {% endif %}
-                            </td>
-                            <td style="font-family: monospace; font-size: 13px; color: var(--text-muted);">
-                                {{ item.barcode or '—' }}
-                            </td>
-                            <td>
-                                {% if current_status == 'draft' and not item.is_removed %}
-                                <input type="number" class="qty-input" value="{{ item.final_quantity }}"
-                                       min="0" onchange="updateQty({{ item.id }}, this.value)" onclick="event.stopPropagation()">
-                                {% else %}
-                                {{ item.final_quantity }}
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if current_status == 'draft' %}
-                                    {% if item.is_removed %}
-                                    <button class="btn-icon btn-restore" onclick="event.stopPropagation(); restoreItem({{ item.id }})" title="Восстановить">↩</button>
-                                    {% else %}
-                                    <button class="btn-icon" onclick="event.stopPropagation(); removeItem({{ item.id }})" title="Удалить позицию">✕</button>
-                                    {% endif %}
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+        {% if order.note %}
+        <div class="order-info-row">
+            <div class="order-info-label">Примечание:</div>
+            <div class="order-info-value">{{ order.note }}</div>
         </div>
-        <div class="actions">
-            <div class="actions-left">
-                {% if current_status == 'draft' %}
-                <button class="btn btn-danger" onclick="deleteOrder()">Удалить заявку</button>
-                {% endif %}
-            </div>
-            <div class="actions-right">
-                {% if current_status == 'draft' %}
-                <button class="btn btn-secondary" id="btn-send-warehouse" onclick="sendToWarehouse()" {% if has_issues %}disabled title="Сначала уточните все позиции"{% endif %}>
-                    Отправить на склад →
-                </button>
-                {% elif current_status == 'warehouse' %}
-                <a href="/orders/{{ order.id }}/export" class="btn btn-secondary">📥 Экспорт</a>
-                <button class="btn btn-secondary" onclick="window.print()">🖨 Печать</button>
-                {% endif %}
-            </div>
-        </div>
-    </main>
+        {% endif %}
+    </div>
+    <div class="order-number-block">
+        <div class="order-number-label">Номер заявки</div>
+        <div class="order-number">{{ order.number }}</div>
+    </div>
 </div>
 
-<!-- Модалка редактирования -->
+{% if is_draft %}
+<div class="warning-banner" id="issues-banner" {% if not has_issues %}hidden{% endif %}>
+    <span id="issues-text">Есть позиции, требующие уточнения</span>
+</div>
+{% endif %}
+
+<div class="order-table-card">
+    <div class="order-table-toolbar">
+        <div class="toolbar-stats">
+            Позиций: <b id="stat-positions">{{ positions }}</b>
+            &nbsp;·&nbsp; Единиц: <b id="stat-units">{{ units }}</b>
+        </div>
+        {% if is_draft %}
+        <button class="btn btn-primary btn-add" id="btn-add-item">+ Добавить позицию</button>
+        {% endif %}
+    </div>
+
+    <div class="order-table-wrap">
+        <table class="order-table">
+            <thead>
+                <tr class="group-row">
+                    <th class="col-num" rowspan="2">№</th>
+                    {% if show_source %}
+                    <th class="group-source" colspan="2">Загружено из файла</th>
+                    {% endif %}
+                    <th class="group-result" colspan="{{ 4 if is_draft else 3 }}">
+                        {{ 'Обработано' if is_draft else 'Итог заявки' }}
+                    </th>
+                </tr>
+                <tr class="cols-row">
+                    {% if show_source %}
+                    <th>Наименование клиента</th>
+                    <th class="src-qty">Кол-во</th>
+                    {% endif %}
+                    <th>Наименование товара</th>
+                    <th>Штрих-код</th>
+                    <th class="res-qty">Кол-во</th>
+                    {% if is_draft %}<th class="res-act"></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody id="items-body">
+                {% for item in items %}
+                <tr class="item-row {% if item.is_problem and not item.is_removed %}problem-row{% endif %} {% if item.is_removed %}removed-row{% endif %} {% if is_draft and not item.is_removed %}editable{% endif %}"
+                    data-item-id="{{ item.id }}">
+                    <td class="col-num">{{ loop.index }}</td>
+                    {% if show_source %}
+                    <td class="src-cell src-name">{{ item.raw_name }}</td>
+                    <td class="src-cell src-qty">{{ item.raw_quantity or '—' }}</td>
+                    {% endif %}
+                    <td class="res-name"><span class="name-text">{{ item.final_name }}</span></td>
+                    <td class="res-bc">{{ item.barcode or '—' }}</td>
+                    <td class="res-qty">{{ item.final_quantity }}</td>
+                    {% if is_draft %}<td class="res-act"></td>{% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="empty-order" id="empty-order" {% if items %}hidden{% endif %}>
+            <div class="empty-order-icon">📋</div>
+            <div>В заявке пока нет позиций. Нажмите «Добавить позицию».</div>
+        </div>
+    </div>
+</div>
+
+<div class="actions">
+    <div class="actions-left">
+        {% if is_draft %}
+        <button class="btn btn-danger" id="btn-delete-order">Удалить заявку</button>
+        {% endif %}
+    </div>
+    <div class="actions-right">
+        {% if is_draft %}
+        <button class="btn btn-primary" id="btn-send-warehouse"
+                {% if has_issues %}disabled title="Сначала уточните все позиции"{% endif %}>
+            Отправить на склад →
+        </button>
+        {% else %}
+        <a href="/orders/{{ order.id }}/export" class="btn btn-secondary">📥 Экспорт</a>
+        <button class="btn btn-secondary" id="btn-print">🖨 Печать</button>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block modals %}
 <div id="edit-modal" class="modal-overlay">
     <div class="modal-content">
-        <h3 style="margin-bottom: 20px; font-size: 18px; font-weight: 600;">Редактировать позицию</h3>
-        <div style="margin-bottom: 20px; padding: 12px; background: #fef3c7; border-radius: 8px; border-left: 3px solid #f59e0b;">
-            <div style="font-size: 11px; color: #92400e; font-weight: 600; margin-bottom: 4px;">Исходное название из файла:</div>
-            <div id="modal-raw-name" style="font-size: 13px; color: #78350f; font-style: italic;"></div>
+        <h3 style="margin-bottom:18px;font-size:18px;font-weight:600;">Выбрать товар</h3>
+        <div class="raw-name-box">
+            <div class="cap">Исходное название из файла</div>
+            <div class="val" id="modal-raw-name"></div>
         </div>
-        <div id="modal-error" style="color: #dc2626; font-size: 13px; margin-bottom: 15px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px;"></div>
-        <div style="margin-bottom: 20px;">
-            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Наименование товара</label>
-            <input type="text" id="modal-name" readonly style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #f9fafb; color: var(--text-muted);">
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Название подставится автоматически при выборе из списка</div>
+        <div class="modal-error" id="edit-modal-error"></div>
+        <div class="modal-field">
+            <label class="modal-label">Поиск в каталоге</label>
+            <input type="text" id="edit-search" class="form-input"
+                   placeholder="Название или штрих-код…">
         </div>
-        <div style="margin-bottom: 20px;">
-            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Поиск в каталоге</label>
-            <input type="text" id="modal-search-input" placeholder="Начните вводить для поиска..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; margin-bottom: 8px;">
-            <select id="modal-search" size="8" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; font-family: monospace;">
-            </select>
+        <div class="modal-field">
+            <select id="edit-select" class="catalog-select" size="9"></select>
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
-            <button onclick="closeModal()" style="padding: 10px 20px; background: white; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 14px;">Отмена</button>
-            <button onclick="saveItem()" style="padding: 10px 20px; background: var(--primary); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;">Сохранить</button>
+        <div class="modal-field">
+            <label class="modal-label">Наименование товара</label>
+            <input type="text" id="edit-name" class="form-input" readonly
+                   style="background:#f9fafb;color:var(--text-muted);">
+            <div class="modal-hint">Подставляется из каталога по выбранному штрих-коду</div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" data-close="edit-modal">Отмена</button>
+            <button class="btn btn-primary" id="edit-save">Сохранить</button>
         </div>
     </div>
 </div>
 
-<!-- Модалка добавления позиции -->
 <div id="add-modal" class="modal-overlay">
     <div class="modal-content">
-        <h3 style="margin-bottom: 20px; font-size: 18px; font-weight: 600;">Добавить позицию</h3>
-        <div id="add-modal-error" style="color: #dc2626; font-size: 13px; margin-bottom: 15px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px;"></div>
-        <div style="margin-bottom: 20px;">
-            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Наименование товара</label>
-            <input type="text" id="add-modal-name" readonly style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #f9fafb; color: var(--text-muted);">
+        <h3 style="margin-bottom:18px;font-size:18px;font-weight:600;">Добавить позицию</h3>
+        <div class="modal-error" id="add-modal-error"></div>
+        <div class="modal-field">
+            <label class="modal-label">Поиск в каталоге</label>
+            <input type="text" id="add-search" class="form-input"
+                   placeholder="Название или штрих-код…">
         </div>
-        <div style="margin-bottom: 20px;">
-            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Поиск в каталоге</label>
-            <input type="text" id="add-modal-search-input" placeholder="Начните вводить для поиска..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; margin-bottom: 8px;">
-            <select id="add-modal-search" size="8" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; font-family: monospace;">
-            </select>
+        <div class="modal-field">
+            <select id="add-select" class="catalog-select" size="9"></select>
         </div>
-        <div style="margin-bottom: 20px;">
-            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Количество</label>
-            <input type="number" id="add-modal-qty" min="0" value="1" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;">
+        <div class="modal-field">
+            <label class="modal-label">Наименование товара</label>
+            <input type="text" id="add-name" class="form-input" readonly
+                   style="background:#f9fafb;color:var(--text-muted);">
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
-            <button onclick="closeAddModal()" style="padding: 10px 20px; background: white; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 14px;">Отмена</button>
-            <button onclick="saveNewItem()" style="padding: 10px 20px; background: var(--primary); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;">Добавить</button>
+        <div class="modal-field">
+            <label class="modal-label">Количество</label>
+            <input type="number" id="add-qty" class="form-input" min="0" value="1"
+                   style="max-width:140px;">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" data-close="add-modal">Отмена</button>
+            <button class="btn btn-primary" id="add-save">Добавить</button>
         </div>
     </div>
 </div>
+{% endblock %}
 
-<script>
-let catalogProducts = [];
-let currentBarcode = '';
-let currentItemId = null;
-
-fetch('/api/catalog')
-    .then(res => res.json())
-    .then(data => { catalogProducts = data; });
-
-function populateCatalogSelect(filter = '', selectId = 'modal-search') {
-    const select = document.getElementById(selectId);
-    select.innerHTML = '';
-    const lowerFilter = filter.toLowerCase();
-    catalogProducts.forEach(p => {
-        if (p.name.toLowerCase().includes(lowerFilter) || p.barcode.includes(filter)) {
-            const opt = document.createElement('option');
-            opt.value = p.barcode;
-            opt.textContent = `${p.barcode} — ${p.name}`;
-            if (p.barcode === currentBarcode) opt.selected = true;
-            select.appendChild(opt);
-        }
-    });
-}
-
-// Клик по строке таблицы
-document.querySelectorAll('.processed-table tbody tr').forEach(row => {
-    row.addEventListener('click', function() {
-        if (this.classList.contains('removed-row')) return;
-        const itemId = this.dataset.itemId;
-        const name = this.dataset.itemName;
-        const barcode = this.dataset.itemBarcode;
-        const rawName = this.dataset.rawName;
-        openEditModal(itemId, name, barcode, rawName);
-    });
-});
-
-function openEditModal(itemId, name, barcode, rawName) {
-    currentItemId = itemId;
-    currentBarcode = barcode || '';
-    document.getElementById('modal-error').style.display = 'none';
-    document.getElementById('modal-raw-name').textContent = rawName || name;
-    document.getElementById('modal-name').value = name;
-    document.getElementById('modal-search-input').value = '';
-    document.getElementById('edit-modal').classList.add('active');
-    populateCatalogSelect('');
-    setTimeout(() => document.getElementById('modal-search-input').focus(), 100);
-}
-
-function closeModal() {
-    document.getElementById('edit-modal').classList.remove('active');
-    currentItemId = null;
-}
-
-document.getElementById('modal-search-input').addEventListener('input', function() {
-    populateCatalogSelect(this.value);
-});
-
-document.getElementById('modal-search').addEventListener('change', function() {
-    const selectedBarcode = this.value;
-    const product = catalogProducts.find(p => p.barcode === selectedBarcode);
-    if (product) {
-        document.getElementById('modal-name').value = product.name;
-        document.getElementById('modal-error').style.display = 'none';
-    }
-});
-
-async function saveItem() {
-    const name = document.getElementById('modal-name').value;
-    const barcode = document.getElementById('modal-search').value;
-    const errDiv = document.getElementById('modal-error');
-    errDiv.style.display = 'none';
-
-    if (!barcode) {
-        errDiv.textContent = 'Выберите товар из списка';
-        errDiv.style.display = 'block';
-        return;
-    }
-
-    const res = await fetch(`/api/items/${currentItemId}/update`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({final_name: name, barcode: barcode})
-    });
-    const data = await res.json();
-    if (res.ok) {
-        location.reload();
-    } else {
-        errDiv.textContent = data.error || 'Ошибка сохранения';
-        errDiv.style.display = 'block';
-    }
-}
-
-document.getElementById('edit-modal').addEventListener('click', function(e) {
-    if (e.target === this) closeModal();
-});
-
-// Добавление позиции
-function openAddModal() {
-    currentBarcode = '';
-    document.getElementById('add-modal-error').style.display = 'none';
-    document.getElementById('add-modal-name').value = '';
-    document.getElementById('add-modal-search-input').value = '';
-    document.getElementById('add-modal-qty').value = '1';
-    document.getElementById('add-modal').classList.add('active');
-    populateCatalogSelect('', 'add-modal-search');
-    setTimeout(() => document.getElementById('add-modal-search-input').focus(), 100);
-}
-
-function closeAddModal() {
-    document.getElementById('add-modal').classList.remove('active');
-}
-
-document.getElementById('add-modal-search-input').addEventListener('input', function() {
-    populateCatalogSelect(this.value, 'add-modal-search');
-});
-
-document.getElementById('add-modal-search').addEventListener('change', function() {
-    const selectedBarcode = this.value;
-    const product = catalogProducts.find(p => p.barcode === selectedBarcode);
-    if (product) {
-        document.getElementById('add-modal-name').value = product.name;
-        document.getElementById('add-modal-error').style.display = 'none';
-    }
-});
-
-async function saveNewItem() {
-    const name = document.getElementById('add-modal-name').value;
-    const barcode = document.getElementById('add-modal-search').value;
-    const qty = document.getElementById('add-modal-qty').value;
-    const errDiv = document.getElementById('add-modal-error');
-    errDiv.style.display = 'none';
-
-    if (!barcode || !name) {
-        errDiv.textContent = 'Выберите товар из списка';
-        errDiv.style.display = 'block';
-        return;
-    }
-
-    const res = await fetch(`/api/orders/{{ order.id }}/add-item`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-            raw_name: name,
-            barcode: barcode,
-            final_name: name,
-            quantity: parseInt(qty)
-        })
-    });
-    const data = await res.json();
-    if (res.ok) {
-        location.reload();
-    } else {
-        errDiv.textContent = data.error || 'Ошибка добавления';
-        errDiv.style.display = 'block';
-    }
-}
-
-document.getElementById('add-modal').addEventListener('click', function(e) {
-    if (e.target === this) closeAddModal();
-});
-
-async function updateQty(itemId, newQty) {
-    const res = await fetch(`/api/items/${itemId}/quantity`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({quantity: parseInt(newQty) || 0})
-    });
-    if (res.ok) {
-        location.reload();
-    }
-}
-
-async function removeItem(itemId) {
-    const res = await fetch(`/api/items/${itemId}/remove`, {method: 'POST'});
-    if (res.ok) {
-        location.reload();
-    }
-}
-
-async function restoreItem(itemId) {
-    const res = await fetch(`/api/items/${itemId}/restore`, {method: 'POST'});
-    if (res.ok) {
-        location.reload();
-    }
-}
-
-async function sendToWarehouse() {
-    const res = await fetch(`/api/orders/{{ order.id }}/status`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({status: 'warehouse'})
-    });
-    const data = await res.json();
-    if (res.ok) {
-        window.location.href = '/orders/{{ order.id }}';
-    } else {
-        alert(data.error || 'Ошибка отправки');
-    }
-}
-
-async function deleteOrder() {
-    if (!confirm('Удалить заявку? Это действие необратимо.')) return;
-    const res = await fetch(`/api/orders/{{ order.id }}/delete`, {method: 'POST'});
-    if (res.ok) window.location.href = '/';
-}
+{% block extra_js %}
+<script id="order-config" type="application/json">
+{{ {'order_id': order.id, 'is_draft': is_draft, 'show_source': show_source}|tojson }}
 </script>
-</body>
-</html>
+<script id="initial-state" type="application/json">{{ initial_state|tojson }}</script>
+<script>
+const CFG = JSON.parse(document.getElementById('order-config').textContent);
+let STATE = JSON.parse(document.getElementById('initial-state').textContent);
+let catalog = [];
+let catalogReady = false;
+let editingId = null;
+let pickedBarcode = '';
+let busy = false;
+
+const esc = s => String(s == null ? '' : s)
+  .replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const $ = id => document.getElementById(id);
+
+/* ---------- Отрисовка строк ---------- */
+
+function badgesHtml(item) {
+  if (item.is_removed || !item.is_problem) return '';
+  const list = [];
+  if (item.is_duplicate) list.push('дубликат');
+  if (item.is_zero_qty) list.push('не указано количество');
+  if (item.is_qty_note && !item.is_zero_qty) list.push(item.qty_note);
+  if (item.is_unrecognized) list.push('товар не определён');
+  if (!list.length) return '';
+  return '<span class="badges">' +
+    list.map(t => `<span class="problem-badge">${esc(t)}</span>`).join('') + '</span>';
+}
+
+function barcodeHtml(item) {
+  if (item.barcode) return `<span class="bc-value">${esc(item.barcode)}</span>`;
+  if (item.raw_barcode) {
+    return `<span class="bc-missing">нет в каталоге</span>` +
+           `<div class="bc-raw">клиент: ${esc(item.raw_barcode)}</div>`;
+  }
+  return '<span style="color:#9ca3af">—</span>';
+}
+
+function qtyHtml(item) {
+  if (CFG.is_draft && !item.is_removed) {
+    return `<input type="number" class="qty-input" min="0"
+             data-item-id="${item.id}" value="${item.final_quantity}">`;
+  }
+  return `<span class="qty-static">${item.final_quantity}</span>`;
+}
+
+function actionHtml(item) {
+  if (!CFG.is_draft) return '';
+  if (item.is_removed) {
+    return `<button class="btn-icon btn-restore" data-action="restore"
+            data-item-id="${item.id}" title="Восстановить">↩</button>`;
+  }
+  return `<button class="btn-icon" data-action="remove"
+          data-item-id="${item.id}" title="Удалить позицию">✕</button>`;
+}
+
+function rowHtml(item, index) {
+  const cls = ['item-row'];
+  if (item.is_problem && !item.is_removed) cls.push('problem-row');
+  if (item.is_removed) cls.push('removed-row');
+  if (CFG.is_draft && !item.is_removed) cls.push('editable');
+
+  let h = `<tr class="${cls.join(' ')}" data-item-id="${item.id}"
+             data-item-name="${esc(item.final_name)}"
+             data-item-barcode="${esc(item.barcode)}"
+             data-raw-name="${esc(item.raw_name)}">`;
+  h += `<td class="col-num">${index + 1}</td>`;
+  if (CFG.show_source) {
+    h += `<td class="src-cell src-name">${esc(item.raw_name)}</td>`;
+    h += `<td class="src-cell src-qty">${esc(item.raw_quantity) || '—'}</td>`;
+  }
+  h += `<td class="res-name"><span class="name-text">${esc(item.final_name)}</span>${badgesHtml(item)}</td>`;
+  h += `<td class="res-bc">${barcodeHtml(item)}</td>`;
+  h += `<td class="res-qty">${qtyHtml(item)}</td>`;
+  if (CFG.is_draft) h += `<td class="res-act">${actionHtml(item)}</td>`;
+  return h + '</tr>';
+}
+
+function applyState(state) {
+  STATE = state;
+  const active = document.activeElement;
+  const focusId = active && active.classList && active.classList.contains('qty-input')
+    ? active.dataset.itemId : null;
+
+  $('items-body').innerHTML = state.items.map(rowHtml).join('');
+  $('empty-order').hidden = state.items.length > 0;
+
+  if (focusId) {
+    const el = $('items-body').querySelector(`.qty-input[data-item-id="${focusId}"]`);
+    if (el) { el.focus(); el.select(); }
+  }
+
+  const banner = $('issues-banner');
+  if (banner) {
+    const problems = state.items.filter(i => i.is_problem && !i.is_removed).length;
+    banner.hidden = !state.has_issues;
+    $('issues-text').textContent = problems
+      ? `Требуют уточнения позиций: ${problems}. Отправка на склад заблокирована.`
+      : 'Есть позиции, требующие уточнения';
+  }
+
+  $('stat-positions').textContent = state.positions;
+  $('stat-units').textContent = state.units;
+
+  const send = $('btn-send-warehouse');
+  if (send) {
+    send.disabled = state.has_issues;
+    send.title = state.has_issues ? 'Сначала уточните все позиции' : '';
+  }
+}
+
+/* ---------- Обмен с сервером ---------- */
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* пустой ответ */ }
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || `Ошибка сервера (${res.status})`);
+  }
+  return data;
+}
+
+async function mutate(url, body) {
+  if (busy) return null;
+  busy = true;
+  try {
+    const data = await post(url, body);
+    if (data.state) applyState(data.state);
+    return data;
+  } catch (e) {
+    alert(e.message);
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
+/* ---------- Таблица: делегирование событий ---------- */
+
+const body = $('items-body');
+
+body.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if (btn) {
+    e.stopPropagation();
+    const id = btn.dataset.itemId;
+    const act = btn.dataset.action;
+    mutate(`/api/items/${id}/${act}`);
+    return;
+  }
+  if (!CFG.is_draft) return;
+  if (e.target.classList.contains('qty-input')) return;
+  const row = e.target.closest('.item-row');
+  if (!row || row.classList.contains('removed-row')) return;
+  openEditModal(row);
+});
+
+body.addEventListener('change', e => {
+  if (!e.target.classList.contains('qty-input')) return;
+  const id = e.target.dataset.itemId;
+  const raw = e.target.value;
+  const qty = parseInt(raw, 10);
+  if (raw === '' || isNaN(qty) || qty < 0) {
+    alert('Введите целое неотрицательное количество');
+    applyState(STATE);
+    return;
+  }
+  mutate(`/api/items/${id}/quantity`, {quantity: qty});
+});
+
+body.addEventListener('keydown', e => {
+  if (e.target.classList.contains('qty-input') && e.key === 'Enter') {
+    e.preventDefault();
+    e.target.blur();
+  }
+});
+
+/* ---------- Каталог и модалки ---------- */
+
+async function loadCatalog() {
+  if (catalogReady) return;
+  const res = await fetch('/api/catalog');
+  catalog = await res.json();
+  catalogReady = true;
+}
+
+function fillCatalog(select, filter, keep) {
+  const q = (filter || '').trim().toLowerCase();
+  const list = catalog.filter(p =>
+    !q || p.name.toLowerCase().includes(q) || p.barcode.includes(q));
+
+  let html = list.map(p =>
+    `<option value="${esc(p.barcode)}">${esc(p.barcode)} — ${esc(p.name)}</option>`).join('');
+  if (!keep) html = '<option value="">— выберите товар —</option>' + html;
+  select.innerHTML = html;
+
+  if (keep && list.some(p => p.barcode === keep)) select.value = keep;
+  else if (keep && list.length) select.value = list[0].barcode;
+  else select.value = '';
+
+  pickedBarcode = select.value || '';
+}
+
+function syncName(nameInput) {
+  const p = catalog.find(x => x.barcode === pickedBarcode);
+  nameInput.value = p ? p.name : '';
+}
+
+function openModal(id) {
+  $(id).classList.add('active');
+}
+function closeModal(id) {
+  $(id).classList.remove('active');
+  const err = $(id === 'edit-modal' ? 'edit-modal-error' : 'add-modal-error');
+  err.style.display = 'none';
+}
+function showError(id, message) {
+  const err = $(id);
+  err.textContent = message;
+  err.style.display = 'block';
+}
+
+async function openEditModal(row) {
+  await loadCatalog();
+  editingId = row.dataset.itemId;
+  $('edit-modal-error').style.display = 'none';
+  $('modal-raw-name').textContent = row.dataset.rawName || row.dataset.itemName;
+  $('edit-search').value = '';
+  fillCatalog($('edit-select'), '', row.dataset.itemBarcode || '');
+  syncName($('edit-name'));
+  openModal('edit-modal');
+  setTimeout(() => $('edit-search').focus(), 60);
+}
+
+$('edit-search').addEventListener('input', function () {
+  fillCatalog($('edit-select'), this.value, pickedBarcode);
+  syncName($('edit-name'));
+});
+$('edit-select').addEventListener('change', function () {
+  pickedBarcode = this.value;
+  syncName($('edit-name'));
+});
+$('edit-save').addEventListener('click', async () => {
+  if (!pickedBarcode) { showError('edit-modal-error', 'Выберите товар из списка'); return; }
+  const p = catalog.find(x => x.barcode === pickedBarcode);
+  const data = await mutate(`/api/items/${editingId}/update`,
+    {barcode: pickedBarcode, final_name: p ? p.name : ''});
+  if (data) closeModal('edit-modal');
+});
+
+if ($('btn-add-item')) {
+  $('btn-add-item').addEventListener('click', async () => {
+    await loadCatalog();
+    $('add-modal-error').style.display = 'none';
+    $('add-search').value = '';
+    $('add-qty').value = '1';
+    fillCatalog($('add-select'), '', '');
+    syncName($('add-name'));
+    openModal('add-modal');
+    setTimeout(() => $('add-search').focus(), 60);
+  });
+}
+
+$('add-search').addEventListener('input', function () {
+  fillCatalog($('add-select'), this.value, pickedBarcode);
+  syncName($('add-name'));
+});
+$('add-select').addEventListener('change', function () {
+  pickedBarcode = this.value;
+  syncName($('add-name'));
+});
+$('add-save').addEventListener('click', async () => {
+  if (!pickedBarcode) { showError('add-modal-error', 'Выберите товар из списка'); return; }
+  const qty = parseInt($('add-qty').value, 10);
+  if (isNaN(qty) || qty < 0) { showError('add-modal-error', 'Некорректное количество'); return; }
+  const p = catalog.find(x => x.barcode === pickedBarcode);
+  const data = await mutate(`/api/orders/${CFG.order_id}/add-item`,
+    {barcode: pickedBarcode, final_name: p ? p.name : '', quantity: qty});
+  if (data) closeModal('add-modal');
+});
+
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.addEventListener('click', () => closeModal(btn.dataset.close));
+});
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeModal(overlay.id);
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.modal-overlay.active').forEach(m => closeModal(m.id));
+});
+
+/* ---------- Действия заявки ---------- */
+
+if ($('btn-send-warehouse')) {
+  $('btn-send-warehouse').addEventListener('click', async () => {
+    const data = await mutate(`/api/orders/${CFG.order_id}/status`, {status: 'warehouse'});
+    if (data) window.location.href = `/orders/${CFG.order_id}`;
+  });
+}
+
+if ($('btn-delete-order')) {
+  $('btn-delete-order').addEventListener('click', async () => {
+    if (!confirm('Удалить заявку? Это действие необратимо.')) return;
+    const data = await mutate(`/api/orders/${CFG.order_id}/delete`);
+    if (data) window.location.href = '/';
+  });
+}
+
+if ($('btn-print')) {
+  $('btn-print').addEventListener('click', () => window.print());
+}
+
+applyState(STATE);
+</script>
+{% endblock %}

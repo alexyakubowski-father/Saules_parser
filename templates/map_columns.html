@@ -3,51 +3,88 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Разметка столбцов — {{ filename }}</title>
+<title>Проверка файла — {{ filename }}</title>
 <style>
 :root { --primary:#059669; --primary-hover:#047857; --bg-body:#f9fafb; --bg-card:#fff;
-        --text-main:#111827; --text-muted:#6b7280; --border:#e5e7eb; }
+        --text-main:#111827; --text-muted:#6b7280; --border:#e5e7eb;
+        --c-name:#059669; --c-barcode:#2563eb; --c-qty:#7c3aed; --handle:#334155; }
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
        background:var(--bg-body); color:var(--text-main); padding:32px 20px; }
-.container { max-width:1200px; margin:0 auto; }
+.container { max-width:1180px; margin:0 auto; }
 .card { background:var(--bg-card); border-radius:12px; padding:28px 32px; box-shadow:0 4px 12px rgba(0,0,0,.05); }
 h2 { font-size:20px; margin-bottom:6px; }
-.subtitle { color:var(--text-muted); font-size:14px; margin-bottom:20px; }
-.hint-badge { display:inline-block; font-size:12px; color:var(--primary); background:#d1fae5;
-              padding:2px 10px; border-radius:10px; margin-left:8px; }
+.subtitle { color:var(--text-muted); font-size:13px; margin-bottom:16px; }
+.hint { font-size:14px; line-height:1.6; color:#374151; background:#f9fafb;
+        border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:22px; }
+.hint b { color:var(--text-main); }
 .server-error, #error-msg { color:#991b1b; font-size:14px; margin-bottom:16px; background:#fee2e2;
-                            border:1px solid #fecaca; padding:10px 12px; border-radius:8px; }
+        border:1px solid #fecaca; padding:10px 12px; border-radius:8px; }
 #error-msg { display:none; }
-.controls { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; padding:18px;
-            background:#f9fafb; border:1px solid var(--border); border-radius:10px; margin-bottom:20px; }
-.control label { display:block; font-size:11px; font-weight:600; margin-bottom:6px;
-                 color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px; }
-.control select { width:100%; padding:9px 10px; border:1px solid var(--border);
-                  border-radius:8px; font-size:13px; background:#fff; }
-.req { color:#ef4444; }
-.table-wrap { overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
-table { width:100%; border-collapse:collapse; font-size:13px; }
-th, td { border-bottom:1px solid var(--border); padding:8px 10px; text-align:left;
-         vertical-align:top; white-space:nowrap; }
-thead th { background:#f3f4f6; }
-.col-letter { font-weight:700; font-size:12px; color:var(--text-muted); }
-.col-label { font-size:12px; font-weight:600; max-width:220px; overflow:hidden; text-overflow:ellipsis; }
-.rownum { color:var(--text-muted); font-size:12px; text-align:right; background:#fafbfc; font-family:monospace; }
-tbody tr.header-row td { background:#ecfdf5; font-weight:600; }
-td.cell { font-family:'Courier New',monospace; max-width:300px; overflow:hidden; text-overflow:ellipsis; }
-.col-name { background:#ecfdf5 !important; box-shadow:inset 3px 0 0 var(--primary); }
-.col-qty { background:#eff6ff !important; box-shadow:inset 3px 0 0 #3b82f6; }
-.col-barcode { background:#f5f3ff !important; box-shadow:inset 3px 0 0 #8b5cf6; }
-.legend { display:flex; gap:18px; font-size:12px; color:var(--text-muted); margin-top:12px; }
-.legend span::before { content:''; display:inline-block; width:10px; height:10px;
-                       border-radius:3px; margin-right:6px; vertical-align:middle; }
-.legend .l-name::before { background:var(--primary); }
-.legend .l-qty::before { background:#3b82f6; }
-.legend .l-barcode::before { background:#8b5cf6; }
-.rows-note { font-size:12px; color:var(--text-muted); margin-top:8px; }
+
+.area { position:relative; padding-left:156px; }
+.scroll { overflow-x:auto; padding-bottom:4px; }
+.inner { position:relative; }
+.markers { position:relative; height:130px; }
+.pill { position:absolute; height:30px; border-radius:15px; color:#fff; font-size:12px; font-weight:700;
+       display:flex; align-items:center; justify-content:center; padding:0 8px; white-space:nowrap;
+       overflow:hidden; text-overflow:ellipsis; cursor:grab; user-select:none; touch-action:none;
+       box-shadow:0 2px 4px rgba(0,0,0,.15); outline:none; }
+.pill:focus-visible { box-shadow:0 0 0 3px rgba(17,24,39,.25); }
+.pill.drag { cursor:grabbing; box-shadow:0 6px 14px rgba(0,0,0,.3); z-index:5; }
+.pill.parked { opacity:.75; font-weight:600; }
+.letters { position:absolute; left:0; right:0; top:108px; height:20px; }
+.letter { position:absolute; height:20px; line-height:20px; text-align:center;
+          font-size:11px; font-weight:700; color:var(--text-muted); }
+.park-zone { position:absolute; top:36px; height:30px; border:1px dashed #cbd5e1; border-radius:15px;
+             font-size:11px; color:#94a3b8; display:flex; align-items:center; justify-content:center; }
+
+.handle { position:absolute; left:0; width:144px; background:var(--handle); color:#fff; border-radius:10px;
+          font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:6px;
+          cursor:ns-resize; user-select:none; touch-action:none; outline:none;
+          box-shadow:0 2px 6px rgba(51,65,85,.35); }
+.handle:focus-visible { box-shadow:0 0 0 3px rgba(17,24,39,.25); }
+.handle.drag { box-shadow:0 6px 14px rgba(51,65,85,.5); }
+
+.sheet { border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; }
+table { border-collapse:collapse; table-layout:fixed; }
+td { height:34px; padding:0 8px; border:1px solid #eef2f7; font-size:12px;
+     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#334155; }
+td.rownum { width:44px; text-align:right; color:#94a3b8; background:#fafbfc;
+            font-family:'Courier New',monospace; font-size:11px; }
+tr.skip td { color:#9aa5b4; background:#f8fafc; }
+tr.head td { background:#eef2f7; font-weight:700; color:#111827; }
+tr.data td.hl-name { background:rgba(5,150,105,.10); }
+tr.data td.hl-barcode { background:rgba(37,99,235,.10); }
+tr.data td.hl-qty { background:rgba(124,58,237,.10); }
+tr.head td.hl-name { background:var(--c-name); color:#fff; }
+tr.head td.hl-barcode { background:var(--c-barcode); color:#fff; }
+tr.head td.hl-qty { background:var(--c-qty); color:#fff; }
+
+.rows-note { font-size:12px; color:var(--text-muted); margin-top:10px;
+             display:flex; align-items:center; gap:12px; }
+.link-btn { background:none; border:none; color:var(--primary); font-size:12px;
+            cursor:pointer; text-decoration:underline; padding:0; }
+
+.panel { margin-top:22px; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.box { border:1px solid var(--border); border-radius:10px; padding:16px; background:#f9fafb; }
+.box h3 { font-size:13px; margin-bottom:10px; }
+.map-line { font-size:13px; margin:6px 0; display:flex; align-items:center; gap:8px; }
+.dot { width:10px; height:10px; border-radius:3px; flex-shrink:0; }
+.map-line b { font-weight:600; }
+.map-line .lbl { color:var(--text-muted); }
+.msg { font-size:12px; color:#b45309; margin:6px 0 0; line-height:1.5; }
+.ok { color:var(--primary); font-weight:600; font-size:13px; margin-top:8px; }
+.summary { font-size:12px; color:var(--text-muted); margin-bottom:8px; }
+.sample { font-size:12px; line-height:1.7; }
+.sample-row { display:grid; grid-template-columns:1fr 110px 60px; gap:8px;
+              padding:4px 0; border-bottom:1px dashed #e5e7eb; }
+.sample-row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sample-row .bc { font-family:'Courier New',monospace; color:var(--text-muted); }
+.sample-row .q { text-align:right; font-weight:600; }
+
 .actions { display:flex; justify-content:space-between; gap:12px;
-           padding-top:20px; margin-top:20px; border-top:1px solid var(--border); }
+           padding-top:20px; margin-top:22px; border-top:1px solid var(--border); }
 .actions-right { display:flex; gap:12px; }
 .btn { padding:10px 20px; border-radius:8px; font-size:14px; font-weight:500; cursor:pointer;
        border:none; text-decoration:none; display:inline-flex; align-items:center; gap:8px; }
@@ -55,104 +92,74 @@ td.cell { font-family:'Courier New',monospace; max-width:300px; overflow:hidden;
 .btn-secondary:hover { background:#f9fafb; }
 .btn-primary { background:var(--primary); color:#fff; }
 .btn-primary:hover { background:var(--primary-hover); }
+.btn-primary:disabled { opacity:.45; cursor:not-allowed; }
 </style>
 </head>
 <body>
 <div class="container">
 <div class="card">
-  <h2>Разметка столбцов</h2>
-  <div class="subtitle">
-    Файл: <strong>{{ filename }}</strong>
-    {% if suggestion_source %}<span class="hint-badge">Предвыбор: {{ suggestion_source }}</span>{% endif %}
+  <h2>Проверьте, правильно ли разобран файл</h2>
+  <div class="subtitle">{{ filename }}</div>
+
+  <div class="hint">
+    Программа сама нашла шапку таблицы и нужные столбцы. Обычно менять ничего не нужно —
+    просто нажмите <b>«Обработать заявку»</b>.<br>
+    Если она ошиблась, перетащите указатели:
+    <b>тёмная плашка слева ↕</b> — строка с названиями столбцов,
+    <b>цветные плашки сверху ↔</b> — какой столбец что означает.
+    Если штрих-кода в файле нет, уведите его плашку вправо, в зону «нет ШК».
   </div>
 
   {% if error %}<div class="server-error">{{ error }}</div>{% endif %}
   <div id="error-msg"></div>
 
   <form id="map-form" action="/process_mapped" method="POST">
-    <div class="controls">
-      <div class="control">
-        <label>Строка заголовков</label>
-        <select name="header_row" id="sel-header">
-          {% for opt in preview.header_options %}
-          <option value="{{ opt.idx }}" {% if opt.idx == selected.header_row %}selected{% endif %}>
-            Строка {{ opt.excel_row }} — {{ opt.hint }}
-          </option>
-          {% endfor %}
-        </select>
+    <input type="hidden" name="header_row" id="in-header">
+    <input type="hidden" name="name_idx" id="in-name">
+    <input type="hidden" name="qty_idx" id="in-qty">
+    <input type="hidden" name="barcode_idx" id="in-barcode">
+
+    <div class="area" id="area">
+      <div class="scroll">
+        <div class="inner" id="inner">
+          <div class="markers" id="markers">
+            <div class="letters" id="letters"></div>
+            <div class="park-zone" id="park">нет ШК</div>
+          </div>
+          <div class="sheet" id="sheet">
+            <table id="table">
+              <colgroup id="colgroup"></colgroup>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
-      <div class="control">
-        <label>Наименование <span class="req">*</span></label>
-        <select name="name_idx" id="sel-name" required>
-          <option value="">— выберите —</option>
-          {% for c in preview.columns %}
-          <option value="{{ c.idx }}" {% if c.idx == selected.name %}selected{% endif %}>{{ c.letter }} — {{ c.label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="control">
-        <label>Количество <span class="req">*</span></label>
-        <select name="qty_idx" id="sel-qty" required>
-          <option value="">— выберите —</option>
-          {% for c in preview.columns %}
-          <option value="{{ c.idx }}" {% if c.idx == selected.qty %}selected{% endif %}>{{ c.letter }} — {{ c.label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="control">
-        <label>Штрих-код</label>
-        <select name="barcode_idx" id="sel-barcode">
-          <option value="">— не использовать —</option>
-          {% for c in preview.columns %}
-          <option value="{{ c.idx }}" {% if c.idx == selected.barcode %}selected{% endif %}>{{ c.letter }} — {{ c.label }}</option>
-          {% endfor %}
-        </select>
-      </div>
+      <div class="handle" id="handle" tabindex="0" title="Перетащите вверх-вниз или используйте стрелки">↕ Это шапка</div>
     </div>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th class="rownum">№</th>
-            {% for c in preview.columns %}
-            <th data-col="{{ c.idx }}">
-              <div class="col-letter">{{ c.letter }}</div>
-              <div class="col-label" title="{{ c.label }}">{{ c.label }}</div>
-            </th>
-            {% endfor %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in preview.rows %}
-          <tr class="{% if row.is_header %}header-row{% endif %}">
-            <td class="rownum">{{ row.excel_row }}</td>
-            {% for cell in row.cells %}
-            <td class="cell" data-col="{{ loop.index }}" title="{{ cell }}">{{ cell }}</td>
-            {% endfor %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-
-    <div class="legend">
-      <span class="l-name">Наименование</span>
-      <span class="l-qty">Количество</span>
-      <span class="l-barcode">Штрих-код</span>
-    </div>
-    {% if preview.rows %}
     <div class="rows-note">
-      Показаны строки {{ preview.rows[0].excel_row }}–{{ preview.rows[-1].excel_row }}
-      из {{ preview.total_rows }}. Зелёная строка — выбранная шапка таблицы.
+      <span id="rows-note"></span>
+      <button type="submit" formaction="/map_columns" formnovalidate name="refresh" value="1"
+              class="link-btn">показать другие строки</button>
     </div>
-    {% endif %}
+
+    <div class="panel">
+      <div class="box">
+        <h3>Соответствие полей</h3>
+        <div id="mapping"></div>
+        <div id="messages"></div>
+      </div>
+      <div class="box">
+        <h3>Что получится</h3>
+        <div class="summary" id="summary"></div>
+        <div class="sample" id="sample"></div>
+      </div>
+    </div>
 
     <div class="actions">
       <a href="/" class="btn btn-secondary">Отмена</a>
       <div class="actions-right">
-        <button type="submit" formaction="/map_columns" formnovalidate
-                name="refresh" value="1" class="btn btn-secondary">↻ Обновить превью</button>
+        <button type="button" class="btn btn-secondary" id="reset">↺ Сбросить</button>
         <button type="submit" class="btn btn-primary" id="submit-btn">Обработать заявку →</button>
       </div>
     </div>
@@ -160,45 +167,247 @@ td.cell { font-family:'Courier New',monospace; max-width:300px; overflow:hidden;
 </div>
 </div>
 
+<script id="preview-data" type="application/json">{{ preview|tojson }}</script>
+<script id="selected-data" type="application/json">{{ selected|tojson }}</script>
 <script>
-const form = document.getElementById('map-form');
-const errorMsg = document.getElementById('error-msg');
-const selects = {
-  name: document.getElementById('sel-name'),
-  qty: document.getElementById('sel-qty'),
-  barcode: document.getElementById('sel-barcode')
+const PREVIEW = JSON.parse(document.getElementById('preview-data').textContent);
+const SELECTED = JSON.parse(document.getElementById('selected-data').textContent);
+
+const ROWNUM_W = 44, PARK_W = 104, LANE_H = 36;
+const FIELDS = {
+  name:    { label:'Наименование', color:'#059669', lane:0, required:true },
+  barcode: { label:'Штрих-код',    color:'#2563eb', lane:1, required:false },
+  qty:     { label:'Количество',   color:'#7c3aed', lane:2, required:true }
 };
 
-function paint() {
-  document.querySelectorAll('[data-col]').forEach(el =>
-    el.classList.remove('col-name', 'col-qty', 'col-barcode'));
-  const cls = { name: 'col-name', qty: 'col-qty', barcode: 'col-barcode' };
-  Object.keys(selects).forEach(key => {
-    const value = selects[key].value;
-    if (!value) return;
-    document.querySelectorAll('[data-col="' + value + '"]')
-      .forEach(el => el.classList.add(cls[key]));
+const nCols = PREVIEW.columns.length;
+const rowOffset = PREVIEW.rows.length ? PREVIEW.rows[0].excel_row - 1 : 0;
+const PARK = nCols;
+
+const state = {
+  header: SELECTED.header_row,
+  map: {
+    name: (SELECTED.name || 1) - 1,
+    barcode: SELECTED.barcode ? SELECTED.barcode - 1 : null,
+    qty: (SELECTED.qty || (nCols > 1 ? 2 : 1)) - 1
+  }
+};
+const INITIAL = JSON.parse(JSON.stringify(state));
+
+const $ = s => document.querySelector(s);
+const area = $('#area'), inner = $('#inner'), markers = $('#markers'),
+      sheet = $('#sheet'), tbody = $('#tbody'), handle = $('#handle'),
+      letters = $('#letters'), park = $('#park'), errorMsg = $('#error-msg');
+
+const esc = s => String(s == null ? '' : s)
+  .replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// Ширины столбцов — по самому длинному содержимому
+const widths = [];
+for (let j = 0; j < nCols; j++) {
+  let maxLen = (PREVIEW.columns[j].label || '').length;
+  PREVIEW.rows.forEach(r => { const v = r.cells[j] || ''; if (v.length > maxLen) maxLen = v.length; });
+  widths.push(Math.max(72, Math.min(300, Math.round(maxLen * 7) + 22)));
+}
+const totalW = widths.reduce((a, b) => a + b, 0);
+const leftOf = j => ROWNUM_W + widths.slice(0, j).reduce((a, b) => a + b, 0);
+
+$('#colgroup').innerHTML = `<col style="width:${ROWNUM_W}px">` +
+  widths.map(w => `<col style="width:${w}px">`).join('');
+$('#table').style.width = (ROWNUM_W + totalW) + 'px';
+inner.style.width = (ROWNUM_W + totalW + PARK_W) + 'px';
+park.style.left = (ROWNUM_W + totalW + 6) + 'px';
+park.style.width = (PARK_W - 12) + 'px';
+
+letters.innerHTML = PREVIEW.columns.map((c, j) =>
+  `<div class="letter" style="left:${leftOf(j)}px;width:${widths[j]}px">${esc(c.letter)}</div>`
+).join('');
+
+const fieldAt = j => Object.keys(state.map).find(k => state.map[k] === j);
+const headerCells = () => {
+  const row = PREVIEW.rows[state.header - rowOffset];
+  return row ? row.cells : [];
+};
+const labelOf = j => (j == null ? null : (headerCells()[j] || PREVIEW.columns[j].letter));
+
+function colAt(clientX) {
+  const x = clientX - sheet.getBoundingClientRect().left - ROWNUM_W;
+  if (x < 0) return 0;
+  let acc = 0;
+  for (let j = 0; j < nCols; j++) { acc += widths[j]; if (x < acc) return j; }
+  return PARK;
+}
+function rowAt(clientY) {
+  const trs = [...tbody.children];
+  for (let i = 0; i < trs.length; i++) {
+    if (clientY < trs[i].getBoundingClientRect().bottom) return rowOffset + i;
+  }
+  return rowOffset + trs.length - 1;
+}
+
+function renderTable() {
+  tbody.innerHTML = PREVIEW.rows.map((r, i) => {
+    const fileIdx = rowOffset + i;
+    const cls = fileIdx < state.header ? 'skip' : fileIdx === state.header ? 'head' : 'data';
+    const tds = r.cells.map((v, j) => {
+      const f = (cls === 'data' || cls === 'head') ? fieldAt(j) : null;
+      return `<td class="${f ? 'hl-' + f : ''}" title="${esc(v)}">${esc(v)}</td>`;
+    }).join('');
+    return `<tr class="${cls}"><td class="rownum">${r.excel_row}</td>${tds}</tr>`;
+  }).join('');
+}
+
+const pills = {};
+for (const [key, f] of Object.entries(FIELDS)) {
+  const p = document.createElement('div');
+  p.className = 'pill';
+  p.tabIndex = 0;
+  p.textContent = f.label;
+  p.style.background = f.color;
+  p.style.top = (f.lane * LANE_H) + 'px';
+  p.title = 'Перетащите на нужный столбец или используйте стрелки ← →';
+  markers.appendChild(p);
+  pills[key] = p;
+
+  p.addEventListener('pointerdown', e => {
+    p.setPointerCapture(e.pointerId); p.classList.add('drag'); e.preventDefault();
+  });
+  p.addEventListener('pointermove', e => {
+    if (!p.hasPointerCapture(e.pointerId)) return;
+    let j = colAt(e.clientX);
+    if (f.required) j = Math.min(j, nCols - 1);
+    state.map[key] = (j === PARK) ? null : j;
+    update();
+  });
+  const end = () => p.classList.remove('drag');
+  p.addEventListener('pointerup', end);
+  p.addEventListener('pointercancel', end);
+  p.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const cur = state.map[key] == null ? PARK : state.map[key];
+    let j = cur + (e.key === 'ArrowRight' ? 1 : -1);
+    j = Math.max(0, Math.min(f.required ? nCols - 1 : PARK, j));
+    state.map[key] = (j === PARK) ? null : j;
+    update();
   });
 }
 
-Object.values(selects).forEach(sel => sel.addEventListener('change', () => {
+handle.addEventListener('pointerdown', e => {
+  handle.setPointerCapture(e.pointerId); handle.classList.add('drag'); e.preventDefault();
+});
+handle.addEventListener('pointermove', e => {
+  if (!handle.hasPointerCapture(e.pointerId)) return;
+  state.header = rowAt(e.clientY);
+  update();
+});
+const endHandle = () => handle.classList.remove('drag');
+handle.addEventListener('pointerup', endHandle);
+handle.addEventListener('pointercancel', endHandle);
+handle.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  const last = rowOffset + PREVIEW.rows.length - 1;
+  state.header = Math.max(rowOffset, Math.min(last, state.header + (e.key === 'ArrowDown' ? 1 : -1)));
+  update();
+});
+
+function placePills() {
+  for (const [key, f] of Object.entries(FIELDS)) {
+    const p = pills[key], j = state.map[key];
+    if (j == null) {
+      p.style.left = (ROWNUM_W + totalW + 6) + 'px';
+      p.style.width = (PARK_W - 12) + 'px';
+      p.classList.add('parked');
+      p.textContent = 'нет ШК';
+    } else {
+      p.style.left = leftOf(j) + 'px';
+      p.style.width = widths[j] + 'px';
+      p.classList.remove('parked');
+      p.textContent = f.label;
+    }
+  }
+}
+function placeHandle() {
+  const tr = tbody.children[state.header - rowOffset];
+  if (!tr) { handle.style.display = 'none'; return; }
+  handle.style.display = 'flex';
+  const a = area.getBoundingClientRect(), r = tr.getBoundingClientRect();
+  handle.style.top = (r.top - a.top) + 'px';
+  handle.style.height = r.height + 'px';
+}
+
+function computeRecords() {
+  const recs = []; let skipped = 0;
+  PREVIEW.rows.forEach((r, i) => {
+    const fileIdx = rowOffset + i;
+    if (fileIdx <= state.header) { if (fileIdx < state.header) skipped++; return; }
+    const name = (r.cells[state.map.name] || '').trim();
+    if (!name || /^(итого|всего|total)/i.test(name)) { skipped++; return; }
+    recs.push({
+      name,
+      barcode: state.map.barcode == null ? '' : (r.cells[state.map.barcode] || ''),
+      qty: (r.cells[state.map.qty] || '').trim()
+    });
+  });
+  return { recs, skipped };
+}
+
+function renderStatus() {
+  $('#mapping').innerHTML = Object.entries(FIELDS).map(([k, f]) => {
+    const j = state.map[k];
+    const val = j == null
+      ? '<span class="lbl">не используется</span>'
+      : `столбец <b>${esc(PREVIEW.columns[j].letter)}</b> <span class="lbl">— ${esc(labelOf(j))}</span>`;
+    return `<div class="map-line"><span class="dot" style="background:${f.color}"></span>${f.label} → ${val}</div>`;
+  }).join('');
+
+  const { recs, skipped } = computeRecords();
+  const msgs = [];
+  const used = Object.values(state.map).filter(v => v != null);
+  if (new Set(used).size < used.length) msgs.push('Два поля указывают на один столбец — разведите плашки.');
+  if (!recs.length) msgs.push('После шапки не осталось строк с товарами. Возможно, плашка шапки стоит слишком низко.');
+  if (!PREVIEW.suggestion_source) msgs.push('Автоопределение не нашло столбцы — расставьте плашки вручную.');
+
+  $('#messages').innerHTML = msgs.length
+    ? msgs.map(t => `<div class="msg">⚠ ${esc(t)}</div>`).join('')
+    : '<div class="ok">✓ Всё определено, можно обрабатывать</div>';
+
+  $('#summary').textContent = `В показанных строках: ${recs.length} позиций, пропущено ${skipped}. Всего строк в файле: ${PREVIEW.total_rows}.`;
+  $('#sample').innerHTML = recs.slice(0, 3).map(r =>
+    `<div class="sample-row"><span title="${esc(r.name)}">${esc(r.name)}</span>` +
+    `<span class="bc">${esc(r.barcode) || '—'}</span><span class="q">${esc(r.qty) || '—'}</span></div>`
+  ).join('') || '<span class="lbl">Пока нечего показать</span>';
+
+  $('#submit-btn').disabled = msgs.length > 0;
+  $('#rows-note').textContent = `Показаны строки ${PREVIEW.rows[0].excel_row}–${PREVIEW.rows[PREVIEW.rows.length - 1].excel_row} из ${PREVIEW.total_rows}`;
+}
+
+function syncInputs() {
+  $('#in-header').value = state.header;
+  $('#in-name').value = state.map.name + 1;
+  $('#in-qty').value = state.map.qty + 1;
+  $('#in-barcode').value = state.map.barcode == null ? '' : state.map.barcode + 1;
+}
+
+function update() {
+  renderTable(); placePills(); placeHandle(); renderStatus(); syncInputs();
   errorMsg.style.display = 'none';
-  paint();
-}));
-paint();
+}
 
-form.addEventListener('submit', function (e) {
+$('#reset').addEventListener('click', () => {
+  state.header = INITIAL.header;
+  state.map = { ...INITIAL.map };
+  update();
+});
+
+$('#map-form').addEventListener('submit', function (e) {
   if (e.submitter && e.submitter.name === 'refresh') return;
-
-  const n = selects.name.value;
-  const q = selects.qty.value;
-  const b = selects.barcode.value;
+  const { name, qty, barcode } = state.map;
   let message = '';
-
-  if (!n || !q) message = 'Выберите столбцы «Наименование» и «Количество».';
-  else if (n === q) message = 'Наименование и количество не могут быть одним столбцом.';
-  else if (b && (b === n || b === q)) message = 'Штрих-код не может совпадать с наименованием или количеством.';
-
+  if (name === qty) message = 'Наименование и количество не могут быть одним столбцом.';
+  else if (barcode != null && (barcode === name || barcode === qty))
+    message = 'Штрих-код не может совпадать с наименованием или количеством.';
   if (message) {
     e.preventDefault();
     errorMsg.textContent = message;
@@ -206,6 +415,9 @@ form.addEventListener('submit', function (e) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 });
+
+window.addEventListener('resize', placeHandle);
+update();
 </script>
 </body>
 </html>

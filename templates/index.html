@@ -1,367 +1,452 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Менеджер заявок</title>
-    <style>
-        :root {
-            --primary: #059669;
-            --primary-hover: #047857;
-            --bg-body: #f9fafb;
-            --bg-card: #ffffff;
-            --text-main: #111827;
-            --text-muted: #6b7280;
-            --border: #e5e7eb;
-            --sidebar-width: 260px;
-        }
+{% extends "base.html" %}
+{% block title %}Новая заявка — Менеджер заявок{% endblock %}
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-body); color: var(--text-main); }
+{% block content %}
+<div class="page-label">Работа с заказом</div>
+<h1 class="page-title">Новая заявка</h1>
 
-        /* ШАПКА */
-        .topbar {
-            background: var(--bg-card);
-            border-bottom: 1px solid var(--border);
-            padding: 12px 24px;
-            display: grid;
-            grid-template-columns: 1fr auto 1fr;
-            align-items: center;
-            height: 64px;
-        }
-        .topbar-brand { text-decoration: none; color: inherit; transition: opacity 0.15s; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-left: 16px; }
-        .topbar-brand:hover { opacity: 0.8; }
-        .topbar-logo-center { display: flex; align-items: center; justify-content: center; }
-        .topbar-user { display: flex; align-items: center; gap: 16px; font-size: 14px; justify-self: end; }
-        .user-avatar { width: 32px; height: 32px; background: #d1fae5; color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; }
-        .btn-logout { padding: 6px 12px; background: white; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: var(--text-muted); font-size: 13px; transition: all 0.15s; }
-        .btn-logout:hover { background: #f9fafb; color: var(--text-main); }
-
-        /* LAYOUT */
-        .layout { display: flex; height: calc(100vh - 64px); }
-
-        /* ЛЕВЫЙ САЙДБАР */
-        .sidebar-left { width: var(--sidebar-width); background: var(--bg-card); border-right: 1px solid var(--border); padding: 24px 0; display: flex; flex-direction: column; }
-        .sidebar-header { padding: 0 24px 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
-        .sidebar-title { font-weight: 600; font-size: 16px; }
-        .sidebar-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-
-        .nav-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; text-decoration: none; color: var(--text-main); font-size: 14px; border-left: 3px solid transparent; transition: all 0.2s; }
-        .nav-item:hover { background: #f3f4f6; }
-        .nav-item.active { background: #ecfdf5; border-left-color: var(--primary); color: var(--primary); font-weight: 500; }
-        .nav-count { background: #f3f4f6; padding: 2px 8px; border-radius: 12px; font-size: 12px; color: var(--text-muted); }
-        .nav-item.active .nav-count { background: #d1fae5; color: var(--primary); }
-
-        /* ЦЕНТР */
-        .main-content { flex: 1; padding: 32px 40px; overflow-y: auto; }
-        .page-label { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
-        .page-label::before { content: ''; width: 6px; height: 6px; background: var(--primary); border-radius: 50%; }
-        .page-title { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
-        .page-subtitle { font-size: 14px; color: var(--text-muted); margin-bottom: 32px; }
-
-        .card { background: var(--bg-card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
-        .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
-        .card-title { font-size: 16px; font-weight: 600; }
-        .card-subtitle { font-size: 12px; color: var(--text-muted); }
-        .required { font-size: 12px; color: var(--text-muted); }
-
-        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
-        .form-group { margin-bottom: 20px; }
-        .form-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px; }
-        .form-input, .form-select, .form-textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; font-family: inherit; background: white; transition: border-color 0.2s; }
-        .form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--primary); }
-        .form-textarea { resize: vertical; min-height: 80px; }
-
-        .dropzone { border: 2px dashed var(--border); border-radius: 12px; padding: 24px; display: flex; align-items: center; justify-content: space-between; background: #fafbfc; transition: all 0.2s; }
-        .dropzone.drag-over { border-color: var(--primary); background: #ecfdf5; }
-        .dropzone-left { display: flex; align-items: center; gap: 16px; }
-        .dropzone-icon { width: 40px; height: 40px; background: #d1fae5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 20px; }
-        .btn-choose { padding: 8px 16px; background: white; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13px; margin-left: 16px; flex-shrink: 0; }
-        .dropzone-content { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-        #dropzone-file .dropzone-content { justify-content: center; }
-
-        .actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
-        .btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; transition: all 0.2s; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
-        .btn-secondary { background: white; border: 1px solid var(--border); color: var(--text-main); }
-        .btn-secondary:hover { background: #f9fafb; }
-        .btn-primary { background: var(--primary); color: white; }
-        .btn-primary:hover { background: var(--primary-hover); }
-
-        /* Модальное окно */
-        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
-        .modal-overlay.active { display: flex; }
-        .modal-content { background: white; border-radius: 12px; padding: 32px; max-width: 500px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
-    </style>
-</head>
-<body>
-
-    <header class="topbar">
-        <a href="/" class="topbar-brand">
-            <div style="font-weight: 700; font-size: 18px; color: var(--primary); line-height: 1.2;">Менеджер заявок</div>
-            <div style="font-weight: 400; color: var(--text-muted); font-size: 12px; line-height: 1.2;">Рабочее пространство</div>
-        </a>
-        <div class="topbar-logo-center">
-            <img src="/static/logo.png" alt="AROMA'Saules" style="height: 40px;">
+<div class="card">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Данные доставки</div>
+            <div class="card-subtitle"><span class="required-star">*</span> Поля со звёздочкой обязательны</div>
         </div>
-        <div class="topbar-user">
-            <div style="text-align: right;">
-                <div style="font-weight: 500;">Менеджер</div>
-                <div style="font-size: 12px; color: var(--text-muted);">Saules</div>
+    </div>
+
+    <form action="/upload" method="post" enctype="multipart/form-data"
+          autocomplete="off" class="order-form">
+
+        <div class="form-group f-client">
+            <label class="form-label" for="client-select">Клиент <span class="required-star">*</span></label>
+            <div class="client-select-group">
+                <select name="client_id" class="form-select" required id="client-select">
+                    <option value="">Выберите клиента</option>
+                    {% for c in clients %}
+                        <option value="{{ c.id }}">{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="button" class="btn-new-client" id="btn-new-client"
+                        onclick="openClientModal()">+ Новый клиент</button>
             </div>
-            <div class="user-avatar">М</div>
-            <a href="/logout" class="btn-logout">Выйти</a>
         </div>
-    </header>
 
-    <div class="layout">
-        <aside class="sidebar-left">
-            <div class="sidebar-header">
-                <div class="sidebar-title">Заявки</div>
-                <div class="sidebar-subtitle">Рабочий список</div>
+        <div class="form-group f-date">
+            <label class="form-label" for="ship-date">Дата отгрузки <span class="required-star">*</span></label>
+            <input type="date" name="ship_date" id="ship-date" class="form-input" required>
+        </div>
+
+        <div class="form-group address-field f-address">
+            <label class="form-label" for="address-input">Адрес доставки <span class="required-star">*</span></label>
+            <div class="address-input-row">
+                <input type="text" name="address" id="address-input" class="form-input"
+                       placeholder="г. Минск, пр. Дзержинского" required
+                       autocomplete="off" data-lpignore="true" data-form-type="other">
+                <button type="button" class="btn-address-toggle" id="btn-address-toggle"
+                        title="Адреса этого клиента" disabled>▼</button>
             </div>
-            <a href="/orders/draft" class="nav-item active">
-                <span>Черновик</span>
-                <span class="nav-count">{{ order_counts.get('draft', 0) }}</span>
-            </a>
-            <a href="/orders/warehouse" class="nav-item">
-                <span>Отправлено на склад</span>
-                <span class="nav-count">{{ order_counts.get('warehouse', 0) }}</span>
-            </a>
-            <a href="/orders/assembly" class="nav-item">
-                <span>На сборке</span>
-                <span class="nav-count">{{ order_counts.get('assembly', 0) }}</span>
-            </a>
-            <a href="/orders/ready" class="nav-item">
-                <span>Скомплектовано</span>
-                <span class="nav-count">{{ order_counts.get('ready', 0) }}</span>
-            </a>
-            <a href="/orders/shipped" class="nav-item">
-                <span>Отгружено</span>
-                <span class="nav-count">{{ order_counts.get('shipped', 0) }}</span>
-            </a>
-        </aside>
+            <div class="address-list" id="address-list"></div>
+            <div class="address-hint" id="address-hint">Выберите клиента — покажем его адреса</div>
+        </div>
 
-        <main class="main-content">
-            <div class="page-label">Работа с заказом</div>
-            <h1 class="page-title">Новая заявка</h1>
-            <p class="page-subtitle">Заполните данные доставки и передайте заявку на сборку.</p>
+        <div class="form-group f-note">
+            <label class="form-label" for="note-input">Примечание</label>
+            <textarea name="note" id="note-input" class="form-textarea"
+                      placeholder="Уточните детали, которые важно знать при доставке"></textarea>
+        </div>
 
-            <div class="card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">Данные доставки</div>
-                        <div class="card-subtitle">Поля со звёздочкой обязательны</div>
+        <div class="form-group f-file">
+            <label class="form-label">Файл к заявке</label>
+            <div class="dropzone" id="dropzone">
+                <div id="dropzone-default">
+                    <div class="dropzone-left">
+                        <div class="dropzone-icon">↑</div>
+                        <div>
+                            <div style="font-weight:500;font-size:14px;">Загрузите файл или перетащите сюда</div>
+                            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">XLSX, XLS, CSV</div>
+                        </div>
                     </div>
-                    <div class="required">* обязательно</div>
                 </div>
-
-                <form action="/upload" method="post" enctype="multipart/form-data">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label class="form-label">Клиент *</label>
-                            <select name="client_id" class="form-select" required id="client-select">
-                                <option value="">— Выберите клиента —</option>
-                                <option value="new">+ Новый клиент</option>
-                                {% for c in clients %}
-                                    <option value="{{ c.id }}">{{ c.name }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Дата отгрузки *</label>
-                            <input type="date" name="ship_date" class="form-input" required>
+                <div id="dropzone-file" style="display:none;">
+                    <div class="dropzone-left">
+                        <div class="dropzone-icon">📄</div>
+                        <div>
+                            <div id="file-name" style="font-weight:600;font-size:15px;"></div>
+                            <div id="file-size" style="font-size:12px;color:var(--text-muted);margin-top:2px;"></div>
                         </div>
                     </div>
-
-                    <div class="form-group">
-                        <label class="form-label">Адрес доставки *</label>
-                        <input type="text" name="address" class="form-input" placeholder="г. Минск, пр. Дзержинского" required>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label">Примечание</label>
-                        <textarea name="note" class="form-textarea" placeholder="Уточните детали, которые важно знать при доставке"></textarea>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label">Файл к заявке</label>
-                        <div class="card-subtitle" style="margin-bottom: 12px;">Спецификация, накладная или другой документ</div>
-
-                        <div style="display: flex; gap: 16px; align-items: flex-start;">
-                            <!-- Зона загрузки -->
-                            <div class="dropzone" id="dropzone" style="flex: 1;">
-                                <div class="dropzone-content" id="dropzone-default">
-                                    <div class="dropzone-left">
-                                        <div class="dropzone-icon">↑</div>
-                                        <div>
-                                            <div style="font-weight: 500; font-size: 14px;">Загрузите файл или перетащите сюда</div>
-                                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">XLSX, XLS, CSV</div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="dropzone-content" id="dropzone-file" style="display: none;">
-                                    <div style="display: flex; align-items: center; gap: 12px; justify-content: center; width: 100%;">
-                                        <div class="dropzone-icon" style="background: #d1fae5; color: var(--primary);">📄</div>
-                                        <div style="text-align: center;">
-                                            <div id="file-name" style="font-weight: 600; font-size: 15px; color: var(--text-main);"></div>
-                                            <div id="file-size" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <input type="file" name="file" accept=".xlsx,.xls,.csv" required style="display: none;" id="file-input">
-                                <button type="button" class="btn-choose" id="btn-choose" onclick="document.getElementById('file-input').click()">Выбрать файл</button>
-                            </div>
-
-                            <!-- Чекбокс ручного заполнения (справа, без обводки) -->
-                            <div style="display: flex; align-items: center; gap: 10px; padding: 12px; white-space: nowrap;">
-                                <input type="checkbox" id="manual-entry" name="manual_entry" style="width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer;">
-                                <label for="manual-entry" style="font-size: 14px; font-weight: 500; color: var(--text-main); cursor: pointer; margin: 0;">Я заполню заявку вручную</label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="actions">
-                        <button type="submit" class="btn btn-primary" style="padding: 12px 32px; font-size: 15px;">Создать заявку →</button>
-                    </div>
-                </form>
-            </div>
-        </main>
-    </div>
-
-    <!-- Модалка создания клиента -->
-    <div id="new-client-modal" class="modal-overlay">
-        <div class="modal-content">
-            <h3 style="margin-bottom: 20px; font-size: 18px; font-weight: 600;">Новый клиент</h3>
-            <div id="client-modal-error" style="color: #dc2626; font-size: 13px; margin-bottom: 15px; display: none; background: #fee2e2; padding: 10px; border-radius: 6px;"></div>
-            <div style="margin-bottom: 20px;">
-                <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Клиент *</label>
-                <input type="text" id="new-client-name" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;" required>
-            </div>
-            <div style="margin-bottom: 20px;">
-                <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px;">Адрес разгрузки</label>
-                <input type="text" id="new-client-address" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;">
-            </div>
-            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
-                <button onclick="closeClientModal()" style="padding: 10px 20px; background: white; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 14px;">Отмена</button>
-                <button type="button" onclick="createClient()" style="padding: 10px 20px; background: var(--primary); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;">Создать</button>
+                </div>
+                <input type="file" name="file" accept=".xlsx,.xls,.csv" required
+                       style="display:none;" id="file-input">
+                <button type="button" class="btn-choose" id="btn-choose">Выбрать файл</button>
             </div>
         </div>
+
+        <div class="f-side">
+            <div class="manual-slot">
+                <input type="checkbox" id="manual-entry" name="manual_entry">
+                <label for="manual-entry">Я заполню заявку вручную</label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-submit">Создать заявку →</button>
+        </div>
+
+    </form>
+</div>
+{% endblock %}
+
+{% block modals %}
+<div id="new-client-modal" class="modal-overlay">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="cm-title">
+        <h3 id="cm-title" style="margin-bottom:20px;font-size:18px;font-weight:600;">Новый клиент</h3>
+
+        <div id="cm-error" style="display:none;margin-bottom:16px;padding:10px 12px;border-radius:8px;
+                                   background:#fee2e2;border:1px solid #fecaca;color:#991b1b;font-size:13px;">
+            <span id="cm-error-text"></span>
+            <button type="button" id="cm-use-existing" class="btn btn-secondary"
+                    style="display:none;margin-top:10px;padding:6px 14px;font-size:13px;">
+                Выбрать этого клиента
+            </button>
+        </div>
+
+        <div style="margin-bottom:18px;">
+            <label class="form-label" for="new-client-name">Клиент <span class="required-star">*</span></label>
+            <input type="text" id="new-client-name" class="form-input" autocomplete="off">
+        </div>
+
+        <div style="margin-bottom:8px;">
+            <label class="form-label" for="new-client-address">Адрес разгрузки</label>
+            <input type="text" id="new-client-address" class="form-input" autocomplete="off"
+                   placeholder="Заполнять необязательно">
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:12px;margin-top:24px;">
+            <button type="button" id="cm-cancel" class="btn btn-secondary"
+                    onclick="closeClientModal()">Отмена</button>
+            <button type="button" id="cm-submit" class="btn btn-primary"
+                    onclick="createClient()">Создать</button>
+        </div>
     </div>
+</div>
 
-    <script>
-        // 1. Объявляем переменные ОДИН раз
-        const fileInput = document.getElementById('file-input');
-        const dropzone = document.getElementById('dropzone');
-        const defaultView = document.getElementById('dropzone-default');
-        const fileView = document.getElementById('dropzone-file');
-        const fileNameEl = document.getElementById('file-name');
-        const fileSizeEl = document.getElementById('file-size');
-        const btnChoose = document.getElementById('btn-choose');
-        const manualCheckbox = document.getElementById('manual-entry');
+<script>
+(function () {
+    const modal      = document.getElementById('new-client-modal');
+    const nameEl     = document.getElementById('new-client-name');
+    const addrEl     = document.getElementById('new-client-address');
+    const errBox     = document.getElementById('cm-error');
+    const errText    = document.getElementById('cm-error-text');
+    const useExist   = document.getElementById('cm-use-existing');
+    const submitBtn  = document.getElementById('cm-submit');
+    const cancelBtn  = document.getElementById('cm-cancel');
 
-        // 2. Функции
-        function formatSize(bytes) {
-            if (bytes < 1024) return bytes + ' Б';
-            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' КБ';
-            return (bytes / 1048576).toFixed(1) + ' МБ';
+    let saving = false;
+    let existingClient = null;
+
+    function showError(message, existing) {
+        errText.textContent = message;
+        errBox.style.display = 'block';
+        existingClient = existing || null;
+        if (existingClient) {
+            useExist.textContent = 'Выбрать «' + existingClient.name + '»';
+            useExist.style.display = 'inline-flex';
+        } else {
+            useExist.style.display = 'none';
+        }
+    }
+
+    function hideError() {
+        errBox.style.display = 'none';
+        useExist.style.display = 'none';
+        existingClient = null;
+    }
+
+    function setSaving(state) {
+        saving = state;
+        submitBtn.disabled = state;
+        cancelBtn.disabled = state;
+        submitBtn.textContent = state ? 'Создаю…' : 'Создать';
+        submitBtn.style.opacity = state ? '0.7' : '1';
+    }
+
+    function openModal() {
+        hideError();
+        setSaving(false);
+        nameEl.value = '';
+        addrEl.value = '';
+        modal.classList.add('active');
+        setTimeout(function () { nameEl.focus(); }, 60);
+    }
+
+    function closeModal() {
+        if (saving) return;
+        modal.classList.remove('active');
+        hideError();
+    }
+
+    function applyClient(client) {
+        const sel = document.getElementById('client-select');
+        if (!sel || !client) return;
+
+        let opt = null;
+        for (let i = 0; i < sel.options.length; i++) {
+            if (String(sel.options[i].value) === String(client.id)) { opt = sel.options[i]; break; }
+        }
+        if (!opt) {
+            opt = document.createElement('option');
+            opt.value = client.id;
+            opt.textContent = client.name;
+            let inserted = false;
+            for (let i = 0; i < sel.options.length; i++) {
+                const o = sel.options[i];
+                if (!o.value) continue;
+                if (o.textContent.localeCompare(client.name, 'ru') > 0) {
+                    sel.insertBefore(opt, o);
+                    inserted = true;
+                    break;
+                }
+            }
+            if (!inserted) sel.appendChild(opt);
+        }
+        sel.value = String(client.id);
+
+        if (typeof window.loadAddresses === 'function') {
+            window.loadAddresses(client.id);
+        } else {
+            const a = document.getElementById('address-input');
+            if (a) a.value = client.address || '';
+        }
+    }
+
+    async function submit() {
+        if (saving) return;
+        hideError();
+
+        const name = nameEl.value.trim();
+        const address = addrEl.value.trim();
+
+        if (!name) {
+            showError('Введите название клиента');
+            nameEl.focus();
+            return;
         }
 
-        function showFile(file) {
-            if (!file) return;
-            fileNameEl.textContent = file.name;
-            fileSizeEl.textContent = formatSize(file.size);
-            defaultView.style.display = 'none';
-            fileView.style.display = 'flex';
-            btnChoose.textContent = 'Заменить';
-        }
+        setSaving(true);
+        try {
+            const res = await fetch('/api/clients', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, address: address })
+            });
 
-        function closeClientModal() {
-            document.getElementById('new-client-modal').classList.remove('active');
-            document.getElementById('client-modal-error').style.display = 'none';
-        }
+            const raw = await res.text();
+            let data = null;
+            try { data = JSON.parse(raw); } catch (e) { data = null; }
 
-        async function createClient() {
-            const name = document.getElementById('new-client-name').value.trim();
-            const address = document.getElementById('new-client-address').value.trim();
-            const errDiv = document.getElementById('client-modal-error');
-            errDiv.style.display = 'none';
-
-            if (!name) {
-                errDiv.textContent = 'Название клиента обязательно';
-                errDiv.style.display = 'block';
+            if (!res.ok || !data || data.success !== true) {
+                const msg = (data && data.error)
+                    ? data.error
+                    : 'Сервер вернул ошибку ' + res.status + '. Подробности в консоли Flask.';
+                showError(msg, data && data.existing);
                 return;
             }
 
-            const res = await fetch('/api/clients', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name, address})
-            });
+            applyClient(data.client);
+            setSaving(false);
+            closeModal();
 
-            const data = await res.json();
-            if (res.ok) {
-                window.location.reload();
-            } else {
-                errDiv.textContent = data.error || 'Ошибка создания клиента';
-                errDiv.style.display = 'block';
-            }
+        } catch (e) {
+            showError('Не удалось связаться с сервером: ' + e.message);
+        } finally {
+            setSaving(false);
         }
+    }
 
-        // 3. Обработчики событий
+    useExist.addEventListener('click', function () {
+        if (!existingClient) return;
+        applyClient(existingClient);
+        closeModal();
+    });
 
-        // Выбор файла кнопкой
-        fileInput.addEventListener('change', function() {
-            if (this.files && this.files[0]) showFile(this.files[0]);
-        });
+    modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeModal();
+    });
 
-        // Drag & Drop
-        ['dragenter', 'dragover'].forEach(evt => {
-            dropzone.addEventListener(evt, function(e) {
-                e.preventDefault();
-                dropzone.classList.add('drag-over');
-            });
+    [nameEl, addrEl].forEach(function (el) {
+        el.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); submit(); }
         });
-        ['dragleave', 'drop'].forEach(evt => {
-            dropzone.addEventListener(evt, function(e) {
-                e.preventDefault();
-                dropzone.classList.remove('drag-over');
-            });
-        });
-        dropzone.addEventListener('drop', function(e) {
-            const files = e.dataTransfer.files;
-            if (files && files[0]) {
-                const dt = new DataTransfer();
-                dt.items.add(files[0]);
-                fileInput.files = dt.files;
-                showFile(files[0]);
-            }
-        });
+    });
 
-        // Логика нового клиента
-        document.getElementById('client-select').addEventListener('change', function() {
-            if (this.value === 'new') {
-                document.getElementById('new-client-modal').classList.add('active');
-                this.value = '';
-                setTimeout(() => document.getElementById('new-client-name').focus(), 100);
-            }
-        });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('active')) closeModal();
+    });
 
-        document.getElementById('new-client-modal').addEventListener('click', function(e) {
-            if (e.target === this) closeClientModal();
-        });
+    submitBtn.addEventListener('click', submit);
+    cancelBtn.addEventListener('click', closeModal);
 
-        // Логика чекбокса "Заполню вручную" (ТОЛЬКО ОДИН РАЗ)
-        manualCheckbox.addEventListener('change', function() {
-            if (this.checked) {
-                dropzone.style.display = 'none';
-                dropzone.style.opacity = '0.5';
-                fileInput.removeAttribute('required');
-            } else {
-                dropzone.style.display = 'flex';
-                dropzone.style.opacity = '1';
-                fileInput.setAttribute('required', 'required');
-            }
-        });
-    </script>
-</body>
-</html>
+    window.openClientModal  = openModal;
+    window.closeClientModal = closeModal;
+    window.createClient     = submit;
+})();
+</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const fileInput   = document.getElementById('file-input');
+const dropzone    = document.getElementById('dropzone');
+const defaultView = document.getElementById('dropzone-default');
+const fileView    = document.getElementById('dropzone-file');
+const fileNameEl  = document.getElementById('file-name');
+const fileSizeEl  = document.getElementById('file-size');
+const btnChoose   = document.getElementById('btn-choose');
+const manualBox   = document.getElementById('manual-entry');
+const clientSel   = document.getElementById('client-select');
+const addrInput   = document.getElementById('address-input');
+const addrToggle  = document.getElementById('btn-address-toggle');
+const addrList    = document.getElementById('address-list');
+const addrHint    = document.getElementById('address-hint');
+
+let addresses = [];
+
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+}
+
+/* ---------- Файл ---------- */
+
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' Б';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' КБ';
+    return (bytes / 1048576).toFixed(1) + ' МБ';
+}
+
+function showFile(file) {
+    if (!file) return;
+    fileNameEl.textContent = file.name;
+    fileSizeEl.textContent = formatSize(file.size);
+    defaultView.style.display = 'none';
+    fileView.style.display = 'block';
+    btnChoose.textContent = 'Заменить';
+}
+
+btnChoose.addEventListener('click', function () { fileInput.click(); });
+fileInput.addEventListener('change', function () {
+    if (this.files && this.files[0]) showFile(this.files[0]);
+});
+
+['dragenter', 'dragover'].forEach(function (evt) {
+    dropzone.addEventListener(evt, function (e) {
+        e.preventDefault();
+        if (!manualBox.checked) dropzone.classList.add('drag-over');
+    });
+});
+['dragleave', 'drop'].forEach(function (evt) {
+    dropzone.addEventListener(evt, function (e) {
+        e.preventDefault();
+        dropzone.classList.remove('drag-over');
+    });
+});
+
+dropzone.addEventListener('drop', function (e) {
+    if (manualBox.checked) return;
+    const files = e.dataTransfer.files;
+    if (!files || !files[0]) return;
+    const dt = new DataTransfer();
+    dt.items.add(files[0]);
+    fileInput.files = dt.files;
+    showFile(files[0]);
+});
+
+manualBox.addEventListener('change', function () {
+    if (this.checked) {
+        dropzone.classList.add('is-hidden');
+        fileInput.removeAttribute('required');
+    } else {
+        dropzone.classList.remove('is-hidden');
+        fileInput.setAttribute('required', 'required');
+    }
+});
+
+/* ---------- Адреса клиента ---------- */
+
+function closeAddrList() { addrList.classList.remove('open'); }
+
+function renderAddrList() {
+    if (!addresses.length) {
+        addrList.innerHTML = '<div class="address-empty">У этого клиента пока нет сохранённых адресов</div>';
+        return;
+    }
+    addrList.innerHTML = addresses.map(function (a, i) {
+        const tag = a.source === 'default'
+            ? 'адрес из карточки клиента'
+            : 'из истории заявок · ' + a.uses + ' раз';
+        return '<div class="address-option" data-index="' + i + '">' +
+               escapeHtml(a.address) + '<span class="tag">' + tag + '</span></div>';
+    }).join('');
+}
+
+async function loadAddresses(clientId) {
+    addresses = [];
+    closeAddrList();
+
+    if (!clientId) {
+        addrToggle.disabled = true;
+        addrHint.textContent = 'Выберите клиента — покажем его адреса';
+        addrInput.value = '';
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/clients/' + clientId + '/addresses');
+        const data = await res.json();
+        addresses = data.addresses || [];
+    } catch (e) {
+        addresses = [];
+    }
+
+    addrToggle.disabled = false;
+    if (addresses.length) {
+        addrInput.value = addresses[0].address;
+        addrHint.textContent = addresses.length > 1
+            ? 'Подставлен последний адрес. Других вариантов: ' + (addresses.length - 1) + ' — кнопка ▼'
+            : 'Подставлен адрес клиента. Можно изменить вручную';
+    } else {
+        addrInput.value = '';
+        addrHint.textContent = 'У клиента нет сохранённых адресов — введите вручную';
+    }
+    renderAddrList();
+}
+window.loadAddresses = loadAddresses;
+
+clientSel.addEventListener('change', function () { loadAddresses(this.value); });
+
+addrToggle.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (addrList.classList.contains('open')) {
+        closeAddrList();
+    } else {
+        renderAddrList();
+        addrList.classList.add('open');
+    }
+});
+
+addrList.addEventListener('click', function (e) {
+    const opt = e.target.closest('.address-option');
+    if (!opt) return;
+    const item = addresses[Number(opt.dataset.index)];
+    if (item) addrInput.value = item.address;
+    closeAddrList();
+    addrInput.focus();
+});
+
+document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.address-field')) closeAddrList();
+});
+
+addrInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeAddrList();
+});
+</script>
+{% endblock %}
