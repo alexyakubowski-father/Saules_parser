@@ -34,3 +34,5 @@ Thumbs.db
 data/parser.db
 data/parser.db-wal
 data/parser.db-shm
+data/catalog_report.txt
+data/products.json.bak-*
