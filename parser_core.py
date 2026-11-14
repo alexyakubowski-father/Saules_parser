@@ -1,11 +1,10 @@
 # parser_core.py
 import re
 from pathlib import Path
-
 import pandas as pd
-
 from header_detector import detect_headers
 from identifier import identify_product, load_json, PRODUCTS_FILE, MATCHES_FILE
+from table_reader import read_table, TableReadError
 
 MAX_QTY = 10000
 
@@ -142,16 +141,10 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None,
     products = load_json(PRODUCTS_FILE)
     matches = load_json(MATCHES_FILE)
 
-    path = Path(file_path)
     try:
-        if path.suffix.lower() in ('.xlsx', '.xls'):
-            df = pd.read_excel(file_path, header=None)
-        elif path.suffix.lower() == '.csv':
-            df = pd.read_csv(file_path, header=None)
-        else:
-            return [{'error': f'Неподдерживаемый формат файла: {path.suffix}'}]
-    except Exception as e:
-        return [{'error': f'Ошибка чтения файла: {str(e)}'}]
+        df = read_table(file_path)
+    except TableReadError as e:
+        return [{'error': str(e)}]
 
     if df.empty:
         return [{'error': 'Файл пуст'}]

@@ -31,12 +31,11 @@ def col_letter(index0: int) -> str:
 
 
 def _read_table(file_path) -> pd.DataFrame:
-    suffix = Path(file_path).suffix.lower()
-    if suffix in ('.xlsx', '.xls'):
-        return pd.read_excel(file_path, header=None)
-    if suffix == '.csv':
-        return pd.read_csv(file_path, header=None)
-    raise PreviewError(f'Неподдерживаемый формат файла: {suffix}')
+    from table_reader import read_table, TableReadError
+    try:
+        return read_table(file_path)
+    except TableReadError as e:
+        raise PreviewError(str(e)) from e
 
 
 def _cell_text(value) -> str:
@@ -152,4 +151,5 @@ def build_preview(file_path, client_id=None, header_row=None,
         'total_rows': total,
         'suggested': suggested,
         'suggestion_source': source,
+        'warning': df.attrs.get('reader_warning'),
     }
