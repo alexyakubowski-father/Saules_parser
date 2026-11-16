@@ -991,3 +991,107 @@ body {
     .order-form .f-date { justify-self: start; }
     .order-form .f-side { padding-top: 0; }
 }
+/* ============================================================
+   P. ПЕЧАТЬ ЗАЯВКИ
+   Отдельный печатный лист .print-sheet. Экранная вёрстка не меняется.
+   ============================================================ */
+
+.print-sheet { display: none; }
+
+@media print {
+    /* margin сверху/снизу = 0 убирает колонтитулы браузера (дата, URL, 1/2).
+       Боковые поля — в @page, действуют на каждой странице.
+       Верхний отступ первой страницы — padding-top у .print-sheet,
+       на последующих — строка-отступ в thead. */
+    @page { size: A4 portrait; margin: 0 10mm; }
+
+    html, body {
+        background: #fff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .topbar, .sidebar-right, .modal-overlay,
+    .page-label, .order-header, .order-table-card,
+    .warning-banner, .actions, .empty-order { display: none !important; }
+
+    .layout { display: block !important; height: auto !important; }
+    .main-content {
+        padding: 0 !important; margin: 0 !important; overflow: visible !important;
+    }
+
+    .print-sheet {
+        display: block !important;
+        padding-top: 8mm;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 11pt;
+        line-height: 1.25;
+        color: #000;
+    }
+    .print-sheet * { font-weight: 400; color: #000; box-shadow: none !important; }
+
+    /* --- шапка --- */
+    .print-sheet .ps-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8mm;
+        padding: 0;
+    }
+    .print-sheet .ps-left { flex: 1 1 auto; min-width: 0; }
+    .print-sheet .ps-line { margin: 0 0 0.6mm; font-size: 12pt; }
+    .print-sheet .ps-right { flex: 0 0 80mm; text-align: right; }
+    .print-sheet .ps-num {
+        font-size: 14pt;
+        font-weight: 700 !important;
+        white-space: nowrap;
+    }
+    .print-sheet .ps-note {
+        height: 5mm;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    /* --- таблица --- */
+    .print-sheet .ps-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 10.5pt;
+    }
+    .print-sheet .ps-c-num  { width: 10mm; }
+    .print-sheet .ps-c-bc   { width: 33mm; }
+    .print-sheet .ps-c-name { width: auto; }
+    .print-sheet .ps-c-qty  { width: 33mm; }
+
+    /* строки-отступы: сверху — воздух на каждой странице, снизу — подвал */
+    .print-sheet thead .ps-gap th { border: none; padding: 0; height: 6mm; }
+    .print-sheet tfoot .ps-gap td { border: none; padding: 0; height: 8mm; }
+
+    .print-sheet .ps-cols th {
+        border: 1px solid #000;
+        padding: 0.6mm 1mm;
+        text-align: left;
+        vertical-align: middle;
+        background: #fff;
+        font-weight: 700 !important;
+    }
+    .print-sheet .ps-cols th:first-child { text-align: center; }
+
+    .print-sheet tbody td {
+        border: 1px solid #000;
+        padding: 0.6mm 1mm;
+        vertical-align: top;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+    }
+    .print-sheet tbody tr { break-inside: avoid; page-break-inside: avoid; }
+    .print-sheet thead { display: table-header-group; }
+    .print-sheet tfoot { display: table-footer-group; }
+
+    .print-sheet .ps-num-cell { text-align: center; }
+    .print-sheet .ps-bc { white-space: nowrap; }
+    .print-sheet .ps-qty { text-align: left; }
+    .print-sheet .ps-total-label { text-align: right; }
+}

@@ -242,9 +242,9 @@ Python не менялся — контракт формы (`header_row`, `name_
 | H. Клиент/адрес | шаг 1: подсказки адресов из истории, автоподстановка, адрес заявки не меняет карточку | app.py, index.html, app.css | G1 | сделано (шаг 1) |
 | G4. Долг по вёрстке | консолидация app.css, понятный отказ на неподдерживаемый формат, чистка мёртвых эндпоинтов | app.css, app.py, index.html | G1–G3 | не начата |
 | F. Тесты | golden-тесты парсера на реальных файлах + ожидаемые результаты | tests/, фикстуры | — | не начата |
-| I1. Единое чтение | read_table для всех форматов, честный отказ вместо молчаливого редиректа | file_preview.py, parser_core.py, app.py | D | в работе |
-| I2. PDF из базы|pdf_reader: сетка по линиям (параметры проверены на ЗПЦ00893305), склейка страниц, отсечение сканов, отказы по уликам|pdf_reader.py, requirements.txt|I1|сделано, прогон на реальном PDF|
-| I3. DOCX | docx_reader: таблицы Word, объединённые ячейки, переносы внутри ячеек | docx_reader.py, requirements.txt | I1 | в работе |
+| I1. Единое чтение|table_reader, гейт ALLOWED_EXTENSIONS, xlrd|table_reader.py, file_preview.py, parser_core.py, app.py, requirements.txt|D|сделано|
+| I2. PDF из базы|pdf_reader: параметры на реальном файле, отсечение сканов, отказы по уликам|pdf_reader.py, requirements.txt|I1|сделано, проверено на ЗПЦ00893305.pdf|
+| I3. DOCX|docx_reader: таблицы Word|docx_reader.py, requirements.txt|I1|код добавлен, не проверен|
 | I4. Шапка PDF|номер заказа, дата поставки, заказчик, адрес из реквизитов PDF → предзаполнение формы|pdf_reader.py, app.py, index.html|I2|не начата|
 | J. Каталог | сборка из base.xlsx/«Каталог», валидация EAN, отчёт конфликтов, перенос name_matches | build_catalog.py, data/products.json | A | сделано 2026-11-13 |
 

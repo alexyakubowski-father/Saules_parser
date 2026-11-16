@@ -120,6 +120,62 @@
         {% endif %}
     </div>
 </div>
+<!-- ПЕЧАТНЫЙ ЛИСТ: на экране скрыт, в печати виден только он -->
+<div class="print-sheet">
+    <div class="ps-head">
+        <div class="ps-left">
+            <div class="ps-line">Клиент: {{ order.client_name or '—' }}</div>
+            <div class="ps-line">Адрес: {{ order.address or '—' }}</div>
+            <div class="ps-line">Дата отгрузки:
+                {%- if order.ship_date and order.ship_date|length == 10 -%}
+                    {{ order.ship_date[8:10] }}.{{ order.ship_date[5:7] }}.{{ order.ship_date[0:4] }}
+                {%- else -%}
+                    {{ order.ship_date or '—' }}
+                {%- endif -%}
+            </div>
+        </div>
+        <div class="ps-right">
+            <div class="ps-num">Заявка №{{ order.number }}</div>
+            <div class="ps-note">{% if order.note %}{{ order.note }}{% endif %}</div>
+        </div>
+    </div>
+
+    {% set printable = items|rejectattr('is_removed')|list %}
+    <table class="ps-table">
+        <colgroup>
+            <col class="ps-c-num">
+            <col class="ps-c-bc">
+            <col class="ps-c-name">
+            <col class="ps-c-qty">
+        </colgroup>
+        <thead>
+            <tr class="ps-gap"><th colspan="4"></th></tr>
+            <tr class="ps-cols">
+                <th>№</th>
+                <th>Штрих-код</th>
+                <th>Наименование</th>
+                <th>Количество</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in printable %}
+            <tr>
+                <td class="ps-num-cell">{{ loop.index }}</td>
+                <td class="ps-bc">{{ item.barcode or '—' }}</td>
+                <td class="ps-name">{{ item.final_name }}</td>
+                <td class="ps-qty">{{ item.final_quantity }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="ps-total">
+                <td class="ps-total-label" colspan="3">Итого</td>
+                <td class="ps-qty">{{ printable|sum(attribute='final_quantity') }}</td>
+            </tr>
+        </tbody>
+        <tfoot>
+            <tr class="ps-gap"><td colspan="4"></td></tr>
+        </tfoot>
+    </table>
+</div>
 {% endblock %}
 
 {% block modals %}
