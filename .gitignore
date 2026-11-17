@@ -38,3 +38,6 @@ data/catalog_report.txt
 data/products.json.bak-*
 diag_pdf*.py
 data/catalog_report.txt
+
+# Группы отборочного листа
+groups.txt
