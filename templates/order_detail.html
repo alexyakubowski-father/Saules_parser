@@ -140,7 +140,7 @@
         </div>
     </div>
 
-    {% set printable = items|rejectattr('is_removed')|list %}
+    {% set printable = print_items|rejectattr('is_removed')|list %}
     <table class="ps-table">
         <colgroup>
             <col class="ps-c-num">

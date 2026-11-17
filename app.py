@@ -446,6 +446,43 @@ def orders_by_status(status):
                            status_titles=status_titles)
 
 
+PICK_UNSET = 10 ** 9
+
+def _pick_number(value):
+    """Номер группы отбора: целое или None. Текст и пустое значение — не номер."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    text = str(value or '').strip()
+    if not text:
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
+def _pick_sort_key(item, products):
+    """Маршрут отбора: группа → подгруппа → наименование. Без номера — в конец."""
+    product = products.get(item.get('barcode') or '') or {}
+    group = _pick_number(product.get('group'))
+    subgroup = _pick_number(product.get('subgroup'))
+    name = ' '.join((item.get('final_name') or '').split()).lower().replace('ё', 'е')
+    return (
+        group if group is not None else PICK_UNSET,
+        subgroup if subgroup is not None else PICK_UNSET,
+        name,
+    )
+
+
+def _print_items(items):
+    """Порядок отбора для печати. Новый список: экранная таблица не меняется."""
+    products = load_json(PRODUCTS_FILE)
+    return sorted(items, key=lambda i: _pick_sort_key(i, products))
+
 @app.route('/orders/<int:order_id>')
 def order_detail(order_id):
     order, _ = get_order_details(order_id)
@@ -457,6 +494,7 @@ def order_detail(order_id):
     return render_template('order_detail.html',
                            order=order,
                            items=state['items'],
+                           print_items=_print_items(state['items']),
                            initial_state=state,
                            clients=get_all_clients(),
                            order_counts=get_order_counts(),

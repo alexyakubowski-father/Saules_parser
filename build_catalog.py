@@ -68,6 +68,20 @@ def norm(value) -> str:
         return ''
     return re.sub(r'\s+', ' ', str(value)).strip()
 
+def pick_number(value):
+    """Целый номер группы отбора или None. Текст номером не считается."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    text = str(value or '').strip()
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
 
 def pick_column(columns, keyword, exact=False):
     for col in columns:
@@ -168,6 +182,22 @@ def build(keep_legacy=False):
             if bc not in products:
                 products[bc] = old_products[bc]
 
+    # P2: маршрут отбора — ручная разметка, переносится по совпадающему ШК
+    carried = 0
+    for bc, entry in products.items():
+        old = old_products.get(bc)
+        if not old:
+            continue
+        for field in ('group', 'subgroup'):
+            number = pick_number(old.get(field))
+            if number is not None:
+                entry[field] = number
+                carried += 1
+
+    marked_lost = [(bc, p['name']) for bc, p in old_products.items()
+                   if bc not in products
+                   and pick_number(p.get('group')) is not None]
+
     save_json(PRODUCTS_FILE, products)
 
     # Перенос ручных соответствий на исправленные коды
@@ -200,7 +230,7 @@ def build(keep_legacy=False):
     add(f'Пропало из старого каталога:         {len(lost)}'
         + (' (сохранены)' if keep_legacy else ''))
     add(f'Изменилось названий:                {len(renamed)}')
-
+    add(f'Перенесено номеров отбора:          {carried}')
     if restored:
         add('\n--- ВОЗВРАЩЕНЫ В КАТАЛОГ (нет в новом справочнике) ---')
         for bc, name in restored:
@@ -219,6 +249,11 @@ def build(keep_legacy=False):
     if lost:
         add('\n--- БЫЛИ В СТАРОМ, НЕТ В НОВОМ ---')
         for bc, name in lost:
+            add(f'  {bc}  {name}')
+
+    if marked_lost:
+        add('\n--- ПРОПАЛИ РАЗМЕЧЕННЫЕ ПОЗИЦИИ (номер отбора потерян) ---')
+        for bc, name in marked_lost:
             add(f'  {bc}  {name}')
 
     if no_barcode:
