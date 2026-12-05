@@ -7,6 +7,15 @@ from identifier import identify_product, load_json, PRODUCTS_FILE, MATCHES_FILE
 from table_reader import read_table, TableReadError
 
 MAX_QTY = 10000
+NO_NAME = '(без названия)'
+
+# Строка итогов: ячейка НАЧИНАЕТСЯ с «итого»/«total» или это «Всего:» / «Всего по …».
+# Подстрока внутри названия («Гель для всего тела») итогом не считается.
+_TOTAL_CELL = re.compile(
+    r'^\s*(?:итого|total)(?![\w])'
+    r'|^\s*всего\s*(?:[:.]|$|(?:по|позиц|единиц|наименован|кол)\w*)',
+    re.IGNORECASE
+)
 
 DASH_VARIANTS = {'—', '-', '–', '−', '―', 'н/д', 'н/у', 'нет', 'n/a', 'n/d', ''}
 
@@ -109,45 +118,73 @@ def find_table_start(df: pd.DataFrame) -> int:
     return 0
 
 
+def _cell_filled(value) -> bool:
+    if value is None:
+        return False
+    try:
+        if pd.isna(value):
+            return False
+    except (TypeError, ValueError):
+        pass
+    return str(value).strip().lower() not in ('', 'nan')
+
+
+def _is_total_row(row) -> bool:
+    return any(_TOTAL_CELL.match(str(v)) for v in row.values if _cell_filled(v))
+
+
 def find_table_end(df: pd.DataFrame, start_row: int) -> int:
-    """Находит конец таблицы по словам 'Итого' или пустым строкам"""
-    end_row = len(df) - 1
+    """Последняя строка данных: перед строкой итогов, иначе — конец файла.
+    Пустые строки конец таблицы НЕ означают: они пропускаются при разборе,
+    а строки после итогов проверяются отдельно и попадают в предупреждение."""
     for idx in range(start_row + 1, len(df)):
-        row = df.iloc[idx]
-        row_text = ' '.join([str(val).lower() for val in row.values if pd.notna(val)])
+        if _is_total_row(df.iloc[idx]):
+            return idx - 1
+    return len(df) - 1
 
-        if 'итого' in row_text or 'всего' in row_text or 'total' in row_text:
-            end_row = idx - 1
-            break
 
-        all_empty = all(pd.isna(val) or str(val).strip() == '' for val in row.values)
-        if all_empty:
-            has_data_after = False
-            for next_idx in range(idx + 1, min(idx + 5, len(df))):
-                next_row = df.iloc[next_idx]
-                next_text = ' '.join([str(val).lower() for val in next_row.values if pd.notna(val)])
-                if next_text.strip():
-                    has_data_after = True
-                    break
-            if not has_data_after:
-                end_row = idx - 1
-                break
-    return end_row
+def _rows_after_total(df: pd.DataFrame, end_row: int, name_pos: int,
+                      qty_pos: int, barcode_pos) -> list[int]:
+    """Номера строк (как в Excel) после строки итогов, похожих на товары:
+    есть название и количество либо ШК. Подписи и реквизиты сюда не попадают."""
+    found = []
+    for i in range(end_row + 2, len(df)):
+        row = df.iloc[i]
+        if not _cell_filled(row.iloc[name_pos]):
+            continue
+        if _cell_filled(row.iloc[qty_pos]) or (
+                barcode_pos is not None and _cell_filled(row.iloc[barcode_pos])):
+            found.append(i + 1)
+    return found
+
+
+def _fmt_rows(rows: list[int], limit: int = 10) -> str:
+    text = ', '.join(str(r) for r in rows[:limit])
+    return text + (f' и ещё {len(rows) - limit}' if len(rows) > limit else '')
 
 
 def process_file(file_path: str, client_id: int = None, force_cols: dict = None,
                  header_row: int = None) -> list[dict]:
-    """Главная функция обработки файла"""
+    """Совместимая обёртка: только позиции, без предупреждений."""
+    return process_file_report(file_path, client_id, force_cols, header_row)[0]
+
+
+def process_file_report(file_path: str, client_id: int = None, force_cols: dict = None,
+                        header_row: int = None) -> tuple[list[dict], list[str]]:
+    """Главная функция обработки файла.
+    Возвращает (позиции, предупреждения). Предупреждения — всё, что парсер
+    не смог загрузить как обычную позицию или оставил за пределами таблицы."""
     products = load_json(PRODUCTS_FILE)
     matches = load_json(MATCHES_FILE)
+    warnings: list[str] = []
 
     try:
         df = read_table(file_path)
     except TableReadError as e:
-        return [{'error': str(e)}]
+        return [{'error': str(e)}], []
 
     if df.empty:
-        return [{'error': 'Файл пуст'}]
+        return [{'error': 'Файл пуст'}], []
 
     # 1. Строка заголовков: явный выбор пользователя или автоопределение
     if header_row is None:
@@ -156,7 +193,7 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None,
         start_row = max(0, min(int(header_row), len(df) - 1))
 
     if start_row >= len(df) - 1:
-        return [{'error': 'После строки заголовков не осталось строк с данными'}]
+        return [{'error': 'После строки заголовков не осталось строк с данными'}], []
 
     column_labels = _clean_column_labels(df.iloc[start_row])
     n_cols = len(column_labels)
@@ -173,9 +210,9 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None,
         barcode_idx = int(force_cols['barcode']) - 1 if force_cols.get('barcode') else None
 
         if not _in_range(name_idx) or not _in_range(qty_idx):
-            return [{'error': 'Выбранный столбец выходит за границы файла'}]
+            return [{'error': 'Выбранный столбец выходит за границы файла'}], []
         if barcode_idx is not None and not _in_range(barcode_idx):
-            return [{'error': 'Столбец штрих-кода выходит за границы файла'}]
+            return [{'error': 'Столбец штрих-кода выходит за границы файла'}], []
 
         mapping['product_name'] = column_labels[name_idx]
         mapping['quantity'] = column_labels[qty_idx]
@@ -222,43 +259,78 @@ def process_file(file_path: str, client_id: int = None, force_cols: dict = None,
         print(f"🔍 Автодетект заголовков: {mapping}")
 
     if 'product_name' not in mapping or 'quantity' not in mapping:
-        return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}]
+        return [{'error': f'Не удалось найти обязательные колонки. Распознано: {mapping}'}], []
 
     end_row = find_table_end(df, start_row)
     data_df = df.iloc[start_row + 1: end_row + 1].copy()
     data_df.columns = column_labels
 
+    # Строки после итогов, похожие на товары: не загружаем, но говорим об этом
+    if end_row < len(df) - 1:
+        after = _rows_after_total(
+            df, end_row,
+            column_labels.index(mapping['product_name']),
+            column_labels.index(mapping['quantity']),
+            column_labels.index(mapping['barcode']) if mapping.get('barcode') else None,
+        )
+        if after:
+            warnings.append(
+                f'Таблица оборвана на строке итогов (строка {end_row + 2}), но ниже '
+                f'есть ещё {len(after)} строк с товарами (строки {_fmt_rows(after)}). '
+                'Они НЕ загружены. Если это продолжение заказа — добавьте их вручную.'
+            )
+
     results = []
+    nameless_rows = []
     qty_col_name = mapping.get('quantity', '')
+    name_label = mapping['product_name']
+    barcode_label = mapping.get('barcode')
 
     for index, row in data_df.iterrows():
-        raw_name = str(row.get(mapping['product_name'], '')).strip()
-
-        if not raw_name or raw_name.lower() in ('итого:', 'всего', 'итого', 'nan', ''):
-            continue
-
+        name_value = row.get(name_label)
+        raw_name = str(name_value).strip() if _cell_filled(name_value) else ''
         raw_qty = row.get(qty_col_name)
-        qty, qty_note = parse_quantity(raw_qty)
-
-        barcode_label = mapping.get('barcode')
         raw_barcode = row.get(barcode_label) if barcode_label else None
 
+        if raw_name.lower() in ('итого:', 'всего', 'итого'):
+            continue
+        if raw_name and raw_name.lower() == str(name_label).strip().lower():
+            continue  # повторная шапка таблицы (склейка страниц/таблиц)
+        if not raw_name:
+            # Полностью пустая строка — не позиция. Но количество или ШК
+            # без названия — это заказанный товар, молча терять его нельзя.
+            if not (_cell_filled(raw_qty) or _cell_filled(raw_barcode)):
+                continue
+            nameless_rows.append(index + 1)
+
+        qty, qty_note = parse_quantity(raw_qty)
+
         identification = identify_product(raw_name, raw_barcode, products, matches)
+        display_name = raw_name or NO_NAME
 
         results.append({
             'row_number': index + 1,
-            'raw_name': raw_name,
+            'raw_name': display_name,
             'raw_quantity': _quantity_display(raw_qty),
             'quantity': qty,
             'qty_note': qty_note,
             'barcode': identification['barcode'],
-            'final_name': identification['product_name'],
+            'final_name': identification['product_name'] or display_name,
             'match_method': identification['match_method'],
             'confidence': identification['confidence'],
             'raw_barcode': identification['raw_barcode'],
         })
 
-    return results
+    if nameless_rows:
+        warnings.append(
+            f'Строки без наименования загружены с пометкой «{NO_NAME}» '
+            f'(строки {_fmt_rows(nameless_rows)}): в них есть количество или штрих-код. '
+            'Проверьте их и выберите товар.'
+        )
+    if warnings:
+        warnings.insert(0, f'Загружено позиций: {len(results)}.')
+
+    return results, warnings
 
 
 if __name__ == '__main__':

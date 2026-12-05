@@ -3,9 +3,9 @@ import shutil
 import uuid
 from pathlib import Path
 
-from flask import Flask, render_template, request, redirect, url_for, jsonify, session
+from flask import Flask, render_template, request, redirect, url_for, jsonify, session, flash
 
-from parser_core import process_file
+from parser_core import process_file_report
 from file_preview import build_preview, PreviewError
 from table_reader import SUPPORTED_EXTENSIONS
 from paths import TMP_DIR, ARCHIVE_DIR, ensure_dirs
@@ -379,7 +379,7 @@ def process_mapped():
         session.pop('pending_order', None)
         return redirect(url_for('index'))
 
-    results = process_file(
+    results, parse_warnings = process_file_report(
         str(tmp_path),
         client_id=_client_id_or_none(pending['client_id']),
         force_cols={'name': name_idx, 'qty': qty_idx, 'barcode': barcode_idx},
@@ -410,6 +410,8 @@ def process_mapped():
         print(f"Не удалось переместить файл в архив: {e}")
 
     session.pop('pending_order', None)
+    for message in parse_warnings:
+        flash(message, 'warning')
     return redirect(url_for('order_detail', order_id=order_id))
 
 
@@ -801,4 +803,4 @@ def api_create_client():
     })
 
 if __name__ == '__main__':
-    app.run(debug=True, host='127.0.0.1', port=5000)
+    app.run(debug=False, host='127.0.0.1', port=5000)

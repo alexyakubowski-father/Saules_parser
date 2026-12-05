@@ -38,6 +38,14 @@
     </div>
 </div>
 
+{% with parse_messages = get_flashed_messages(category_filter=['warning']) %}
+{% if parse_messages %}
+<div class="warning-banner" id="parse-warnings" style="flex-direction: column; align-items: flex-start;">
+    {% for m in parse_messages %}<div>{{ m }}</div>{% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
 {% if is_draft %}
 <div class="warning-banner" id="issues-banner" {% if not has_issues %}hidden{% endif %}>
     <span id="issues-text">Есть позиции, требующие уточнения</span>
